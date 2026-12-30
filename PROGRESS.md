@@ -1,11 +1,11 @@
 # Progress
 
-**Next: milestone 2**
+**Next: milestone 3**
 
 | # | Milestone | Status |
 | --- | --- | --- |
 | 1 | [Commit guard](docs/milestones/01-commit-guard.md) | Done |
-| 2 | [Fact checks and hints](docs/milestones/02-facts-and-hints.md) | Not started |
+| 2 | [Fact checks and hints](docs/milestones/02-facts-and-hints.md) | Done |
 | 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Not started |
 | 4 | [AI review](docs/milestones/04-ai-review.md) | Not started |
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Not started |
@@ -47,6 +47,22 @@
   program is missing or fails, the commit is blocked with an explanation.
 - Milestone 1: a `core.hooksPath` outside the repository needs `hook install --shared`,
   because it affects other repositories.
+- Milestone 2: a debugger stop is a fact, except behind a condition or in a function
+  about "debug", or when marked for a linter (`noqa`, `eslint-disable`). Odoo has five
+  such deliberate stops; they are the hint `correctness/debug-mode`. `import pdb` alone
+  is not reported, because it does not prove a stop.
+- Milestone 2: a debugger stop is not reported in copied libraries (`static/lib`,
+  `node_modules`, `*.min.js`) or in a file tree-sitter does not fully understand.
+- Milestone 2: `t-raw` is checked in `.xml` files only, not in templates inside
+  JavaScript or Python strings.
+- Milestone 2: tree-sitter is used for Python and JavaScript. XML uses `roxmltree`, which
+  already reads it, so `tree-sitter-xml` is not needed.
+- Milestone 2: an exception goes on the line of the finding or in a comment on the
+  line above. Accepted findings are listed as "Ignored" (`exceptions` in JSON).
+- Milestone 2: hints skip `tests/` folders and copied libraries. `getattr` with a variable
+  name and JavaScript HTML sinks were added from the `odoo-security` table. Rows left out:
+  `related=`, domains, `with_company`, rich return values, `create` checks and routes
+  other than `csrf=False`.
 
 ## Open questions
 - When to make the repository public.
@@ -61,12 +77,23 @@
   used as placeholders; those are now accepted.
 - 2026-12-31: 3,000 randomly damaged Odoo files compared with CPython 3.12 and lxml:
   no false positives; missed 1 of 729 invalid Python and 7 of 908 invalid XML files.
+- 2026-12-31, milestone 2: whole Odoo 20 Community and Enterprise source, 101,503 text
+  files: 21 findings, none wrong. 16 are private keys (all load in OpenSSL), 5 are
+  invalid XML (all rejected by lxml). None from the two new facts.
+- 2026-12-31, milestone 2: one problem planted in each of 4,375 copied Odoo files:
+  all 1,500 Python and 1,500 JavaScript stops found; 1,362 of 1,375 `t-raw`. In the other
+  13 it was planted in an `xpath` expression, which is correctly ignored.
+- 2026-12-31, milestone 2: 20 changed files of `sale` and `account`, some very large, release
+  build: 40 ms for the check, 0.06 s for the whole `git commit`, 0.25 s for the hints.
 
 ## Known problems
 - Only what the parser rejects is found: errors that Python raises later, such as
   `return` outside a function, may be missed.
 - Files over 10 MB and files not in UTF-8 are only mentioned, not (fully) checked.
-- A real private key made for tests is reported too. Exceptions come in milestone 2.
+- A real private key made for tests is reported too. It needs an exception; in a file
+  without comments (JSON) that is not possible.
+- Hints are broad on purpose: about 21,000 on the whole Odoo source, mostly `sudo` and
+  public methods. Milestone 4 should send only those on changed lines.
 - Extreme nesting (about 300,000 brackets) crashes the parser; the commit is then
   blocked.
 - If the pre-commit framework is installed again, it replaces our block. Run
@@ -75,4 +102,8 @@
 ## Session notes
 - Checks see only `Snapshot` (`src/git/snapshot.rs`); add new facts in `src/checks/`.
 - All output goes through `Report::render`, which masks secrets.
+- `checks::run` gives facts and `checks::hints::find` gives hints. `Hint` has no
+  `Serialize` and no way to become a `Finding`; keep it so. `odwarden check` does not
+  compute hints yet, milestone 4 should call `hints::find`. Their text is already masked.
+- `odwarden debug hints` takes the same scopes as `check` and is hidden from the help.
 - Tests build fake secrets from parts, so that no file contains one.

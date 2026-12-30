@@ -1,5 +1,7 @@
 //! Decides what the findings mean for the commit.
 
+pub mod exceptions;
+
 use crate::config::Policy;
 use crate::finding::Finding;
 

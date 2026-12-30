@@ -15,7 +15,7 @@ const RULE: &str = "security/exposed-secret";
 const FIX: &str = "Remove it from the code, read it from outside the repository (for example an \
                    environment variable or the server configuration), and revoke it if it was \
                    ever shared.";
-const MASK: &str = "********";
+pub const MASK: &str = "********";
 
 struct Format {
     name: &'static str,

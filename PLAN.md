@@ -227,7 +227,7 @@ Started with `odwarden dashboard`; available only on this computer.
 | Main program | **Rust** | Starts fast on every commit, one file to install, and matches your existing Rust project |
 | Command line | clap | Standard and well maintained |
 | Syntax checks | `ruff_python_parser` and `roxmltree` | Strict parsers. tree-sitter accepts broken code such as `print "x"` |
-| Finding code patterns | tree-sitter (Python, XML, JavaScript) | One approach for all three languages |
+| Finding code patterns | tree-sitter (Python, JavaScript), `roxmltree` (XML) | The tree-sitter grammars cover the code; XML is already parsed strictly |
 | Storage | SQLite (rusqlite, bundled) | No database server |
 | Dashboard | axum + askama templates + htmx, embedded in the program | No Node.js, no separate frontend build |
 | Dashboard charts | uPlot | Small and fast |

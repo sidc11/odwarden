@@ -1,12 +1,17 @@
 //! Command line.
 
 mod check;
+mod debug;
 mod hook;
 
+use std::io::{ErrorKind, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
+
+use crate::git::snapshot::Scope;
 
 /// Checks Odoo code before it is committed, and reports only confirmed problems.
 ///
@@ -25,11 +30,70 @@ enum Command {
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
+    /// For developing OdWarden itself
+    #[command(subcommand, hide = true)]
+    Debug(debug::Action),
 }
 
 pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Check(args) => check::run(args),
         Command::Hook(action) => hook::run(action),
+        Command::Debug(action) => debug::run(action),
+    }
+}
+
+/// Which code to look at.
+#[derive(clap::Args)]
+#[group(multiple = false)]
+struct ScopeArgs {
+    /// Changes added with `git add` (default)
+    #[arg(long)]
+    staged: bool,
+    /// All changes since the last commit, staged or not, and new files
+    #[arg(long)]
+    working: bool,
+    /// Whole files or folders as they are on disk
+    #[arg(long, value_name = "PATH", num_args = 1..)]
+    files: Option<Vec<PathBuf>>,
+    /// One whole module as it is on disk
+    #[arg(long, value_name = "NAME")]
+    module: Option<String>,
+    /// Commits of this branch that are not in REF
+    #[arg(long, value_name = "REF")]
+    base: Option<String>,
+}
+
+impl From<ScopeArgs> for Scope {
+    fn from(args: ScopeArgs) -> Self {
+        if let Some(paths) = args.files {
+            Self::Files(paths)
+        } else if let Some(name) = args.module {
+            Self::Module(name)
+        } else if let Some(revision) = args.base {
+            Self::Base(revision)
+        } else if args.working {
+            Self::Working
+        } else {
+            Self::Staged
+        }
+    }
+}
+
+/// The parsers call themselves for every nested bracket or tag, so strange code
+/// needs a lot of stack. Linux only provides the part that is really used.
+fn with_large_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(work)?
+        .join()
+        .map_err(|_| anyhow!("a check stopped unexpectedly; please report this"))
+}
+
+/// Like `print!`, but `odwarden check | head` must not fail.
+fn print(text: &str) -> Result<()> {
+    match std::io::stdout().write_all(text.as_bytes()) {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error.into()),
+        _ => Ok(()),
     }
 }

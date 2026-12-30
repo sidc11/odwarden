@@ -12,10 +12,19 @@ dashboard are not built yet.
 `git commit` is stopped when the changes contain:
 - a secret with a known format, such as a private key or a GitHub token;
 - Python or XML that cannot be parsed;
-- an unresolved merge conflict.
+- an unresolved merge conflict;
+- a forgotten debugger stop: `breakpoint()`, `pdb.set_trace()` or `debugger`;
+- `t-raw` in a template, which no longer exists in Odoo 20.
 
 Only your own changes are reported, not problems that were already in the file.
 Everything runs on your computer, without a network connection.
+
+If a finding is correct but intended, such as a key made for a test, accept it
+in a comment on the same line or the line above. The reason is required:
+
+```python
+# odwarden: ignore[security/exposed-secret] test key, not used anywhere
+```
 
 ## Try it
 

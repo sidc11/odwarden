@@ -134,16 +134,20 @@ fn python_problem(text: &str) -> Option<Problem> {
     })
 }
 
+pub fn parse_xml(text: &str) -> Result<Document<'_>, XmlError> {
+    let options = ParsingOptions {
+        allow_dtd: true,
+        ..ParsingOptions::default()
+    };
+    Document::parse_with_options(text, options)
+}
+
 fn xml_problem(text: &str) -> Option<Problem> {
     // An empty file is used as a placeholder, also in Odoo itself.
     if text.trim().is_empty() {
         return None;
     }
-    let options = ParsingOptions {
-        allow_dtd: true,
-        ..ParsingOptions::default()
-    };
-    let error = Document::parse_with_options(text, options).err()?;
+    let error = parse_xml(text).err()?;
     let last_line = || line_at(text.as_bytes(), text.trim_end().len());
     let (line, message): (u32, Cow<str>) = match &error {
         // Limits of this parser, or names defined in a file that is not read

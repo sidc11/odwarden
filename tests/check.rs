@@ -270,4 +270,137 @@ fn a_commit_of_twenty_files_is_checked_in_under_a_second() {
     assert_eq!(done.code, 0, "{}", done.text);
     assert!(done.text.contains("20 files"));
     assert!(time < Duration::from_secs(1), "took {time:?}");
+
+    // The AI review will need the hints as well.
+    let start = Instant::now();
+    let done = repo.odwarden(&["debug", "hints"]);
+    let time = start.elapsed();
+    assert_eq!(done.code, 0, "{}", done.text);
+    assert!(time < Duration::from_secs(1), "took {time:?}");
+}
+
+#[test]
+fn leftover_debugger_and_t_raw_block() {
+    let repo = TestRepo::with_commit();
+    repo.write("m/models/a.py", "import pdb\n\npdb.set_trace()\n");
+    repo.write("m/static/src/a.js", "function f() {\n    debugger;\n}\n");
+    repo.write(
+        "m/views/a.xml",
+        "<odoo>\n<t t-name=\"a\"><t t-raw=\"b\"/></t>\n</odoo>\n",
+    );
+    repo.git(&["add", "."]);
+    let done = repo.check();
+    assert_eq!(done.code, 1, "{}", done.text);
+    for expected in [
+        "3 blockers, 3 files checked",
+        "m/models/a.py:3   correctness/debugger",
+        "m/static/src/a.js:2   correctness/debugger",
+        "m/views/a.xml:2   template/t-raw",
+    ] {
+        assert!(done.text.contains(expected), "{expected}\n{}", done.text);
+    }
+
+    // Once committed, they are old code.
+    repo.git(&["commit", "-qm", "old"]);
+    repo.write(
+        "m/static/src/a.js",
+        "function f() {\n    debugger;\n}\nf();\n",
+    );
+    repo.git(&["add", "."]);
+    assert_eq!(repo.check().code, 0);
+}
+
+#[test]
+fn an_exception_needs_a_reason() {
+    let repo = TestRepo::with_commit();
+    let token = fake_token();
+    let key = |comment: &str| format!("# odwarden: {comment}\nkey = '{token}'\n");
+    let ignore = "ignore[security/exposed-secret]";
+
+    repo.write("a.py", key(ignore));
+    repo.git(&["add", "."]);
+    let done = repo.check();
+    assert_eq!(done.code, 1, "{}", done.text);
+    assert!(done.text.contains("needs a reason"), "{}", done.text);
+
+    // The reason is reviewed content too, so secrets in it are masked.
+    repo.write("a.py", key(&format!("{ignore} test key, not {token}")));
+    assert_eq!(repo.check().code, 1, "only the staged comment counts");
+    repo.git(&["add", "."]);
+    for format in ["text", "json", "md"] {
+        let done = repo.odwarden(&["check", "--format", format]);
+        assert_eq!(done.code, 0, "{}", done.text);
+        assert!(done.text.contains("test key, not gh*"), "{}", done.text);
+        assert!(!done.text.contains(&token[6..]), "{}", done.text);
+    }
+}
+
+/// One line for every kind of hint, and one real problem.
+const SUSPICIOUS: &str = "import pickle
+
+class Book(models.Model):
+    def pay(self, lines=[]):
+        for line in lines:
+            line.sudo().write(self.pay(eval(line)))
+        self.env.cr.execute(f'SELECT a FROM {lines}')
+        self.env.cr.commit()
+        pickle.loads(open(lines))
+        try:
+            return Markup(lines) if lines.token == self else len(self.loan_ids)
+        except Exception:
+            return getattr(self, lines)
+
+    @route(csrf=False)
+    def _a(self, password='hunter2-prod'):
+        if self.debug:
+            breakpoint()
+";
+
+#[test]
+fn hints_never_reach_a_report() {
+    let repo = TestRepo::with_commit();
+    repo.write("m/models/a.py", SUSPICIOUS);
+    repo.write("m/static/src/a.js", "a.innerHTML = b;\n");
+    repo.git(&["add", "."]);
+
+    let debug = repo.odwarden(&["debug", "hints"]);
+    assert_eq!(debug.code, 0, "{}", debug.text);
+    assert!(!debug.text.contains("hunter2"), "{}", debug.text);
+    let rules = [
+        "correctness/broad-except",
+        "correctness/commit",
+        "correctness/debug-mode",
+        "correctness/mutable-default",
+        "performance/large-x2many",
+        "performance/query-in-loop",
+        "security/csrf",
+        "security/eval",
+        "security/getattr",
+        "security/hardcoded-password",
+        "security/markup",
+        "security/open",
+        "security/pickle",
+        "security/public-method",
+        "security/sql",
+        "security/sudo",
+        "security/timing",
+    ];
+    for rule in rules {
+        assert!(debug.text.contains(rule), "{rule}\n{}", debug.text);
+    }
+
+    // First alone, then next to a real problem.
+    for (extra, code) in [("", 0), ("breakpoint()\n", 1)] {
+        repo.write("m/models/a.py", format!("{SUSPICIOUS}{extra}"));
+        repo.git(&["add", "."]);
+        for format in ["text", "json", "md"] {
+            let done = repo.odwarden(&["check", "--format", format]);
+            assert_eq!(done.code, code, "{}", done.text);
+            for word in rules.iter().chain(&["hint", "hunter2", "innerHTML"]) {
+                assert!(!done.text.contains(word), "{word}\n{}", done.text);
+            }
+        }
+    }
+    let help = repo.odwarden(&["--help"]);
+    assert!(!help.text.contains("debug"), "{}", help.text);
 }

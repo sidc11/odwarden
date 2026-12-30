@@ -27,8 +27,8 @@ Use different Rust types, so a hint cannot be reported by accident.
 No style or lint checks. Ruff is not used.
 
 ## Done when
-- [ ] Every fact and hint has one matching and one non-matching test sample.
-- [ ] Facts give **zero** wrong findings on the official Odoo 20 addons. A fact
+- [x] Every fact and hint has one matching and one non-matching test sample.
+- [x] Facts give **zero** wrong findings on the official Odoo 20 addons. A fact
       that is ever wrong becomes a hint.
-- [ ] Hints do not appear in text, Markdown or JSON output.
-- [ ] A normal commit is checked in under 1 second.
+- [x] Hints do not appear in text, Markdown or JSON output.
+- [x] A normal commit is checked in under 1 second.

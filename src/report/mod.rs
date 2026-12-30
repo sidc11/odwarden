@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::checks::secrets::redact;
 use crate::finding::{Finding, Severity};
+use crate::policy::exceptions::Exception;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum Format {
@@ -24,6 +25,8 @@ pub struct Report {
     pub files_checked: usize,
     pub duration_ms: u128,
     pub findings: Vec<Finding>,
+    /// Findings a person accepted in the code. They do not block.
+    pub exceptions: Vec<Exception>,
     pub notices: Vec<String>,
 }
 
@@ -52,6 +55,9 @@ impl Report {
                 finding.fix,
             );
         }
+        for exception in &self.exceptions {
+            let _ = write!(out, "\nIgnored: {}\n", describe(exception));
+        }
         for notice in &self.notices {
             let _ = write!(out, "\nNote: {}\n", printable(notice));
         }
@@ -71,6 +77,12 @@ impl Report {
                 printable(&finding.message),
                 finding.fix,
             );
+        }
+        if !self.exceptions.is_empty() {
+            out.push_str("\n## Ignored\n\n");
+            for exception in &self.exceptions {
+                let _ = writeln!(out, "- {}", describe(exception));
+            }
         }
         if !self.notices.is_empty() {
             out.push_str("\n## Notes\n\n");
@@ -107,6 +119,16 @@ impl Report {
     }
 }
 
+fn describe(exception: &Exception) -> String {
+    printable(&format!(
+        "{}:{} {} ({})",
+        exception.file.to_string_lossy(),
+        exception.line,
+        exception.rule,
+        exception.reason
+    ))
+}
+
 fn severity(finding: &Finding) -> &'static str {
     match finding.severity {
         Severity::Blocker => "BLOCKER",
@@ -124,7 +146,7 @@ fn file_name(finding: &Finding) -> String {
 
 /// File names and code are untrusted: control characters could move the cursor
 /// or hide lines in the terminal.
-fn printable(text: &str) -> String {
+pub fn printable(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect()
@@ -150,6 +172,7 @@ mod tests {
                 "Broken.".into(),
                 "Repair it.",
             )],
+            exceptions: Vec::new(),
             notices: vec!["b.xml: too large, not checked".into()],
         }
     }
