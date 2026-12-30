@@ -4,6 +4,8 @@ mod check;
 mod debug;
 mod doctor;
 mod hook;
+mod rules;
+mod stats;
 
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
@@ -20,7 +22,7 @@ use crate::index::Index;
 
 /// Checks Odoo code before it is committed, and reports only confirmed problems.
 ///
-/// Exit codes: 0 = passed, 1 = blocked, 2 = OdWarden itself failed.
+/// Exit codes: 0 = passed, 1 = blocked, 2 = OdWarden itself failed, 130 = stopped.
 #[derive(Parser)]
 #[command(name = "odwarden", version)]
 struct Cli {
@@ -34,6 +36,11 @@ enum Command {
     Check(check::Args),
     /// Show whether everything that the checks need is found
     Doctor,
+    /// Show tokens and cost of the AI review, by day and by type of check
+    Stats(stats::Args),
+    /// Show or update the official Odoo rules that the AI review uses
+    #[command(subcommand)]
+    Rules(rules::Action),
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
@@ -46,6 +53,8 @@ pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Check(args) => check::run(args),
         Command::Doctor => doctor::run(),
+        Command::Stats(args) => stats::run(args),
+        Command::Rules(action) => rules::run(action),
         Command::Hook(action) => hook::run(action),
         Command::Debug(action) => debug::run(action),
     }

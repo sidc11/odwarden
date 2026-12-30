@@ -1,6 +1,7 @@
 //! `odwarden.toml` in the root of the repository. Every setting is optional.
 
 use std::io::ErrorKind;
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -12,7 +13,7 @@ pub const FILE_NAME: &str = "odwarden.toml";
 const SUPPORTED_ODOO: &str = "20.0";
 
 /// Documented settings that this version accepts but does not use yet.
-const NOT_USED_YET: [&str; 2] = ["ai", "policy.stable_policy"];
+const NOT_USED_YET: [&str; 1] = ["policy.stable_policy"];
 
 #[derive(Debug, Deserialize)]
 #[serde(default)]
@@ -22,16 +23,123 @@ pub struct Config {
     pub addons_paths: Vec<PathBuf>,
     /// The Odoo source code.
     pub odoo_path: Option<PathBuf>,
+    pub ai: AiConfig,
     pub policy: Policy,
 }
 
-/// Paths that differ per computer, in `~/.config/odwarden/odwarden.toml`. They
+/// `[ai]`: the settings of the project, combined with those of the user.
+#[derive(Debug, Deserialize)]
+#[serde(from = "AiOptions")]
+pub struct AiConfig {
+    pub provider: ProviderKind,
+    pub model: String,
+    /// Time for one question.
+    pub timeout_sec: u64,
+    pub on_ai_error: OnAiError,
+    /// Tokens per day, for all projects together.
+    pub daily_token_limit: Option<u64>,
+    /// What was really written, to combine it with the settings of the user.
+    written: AiOptions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderKind {
+    ClaudeCode,
+    /// No AI review: nothing leaves this computer.
+    None,
+}
+
+/// What a review that could not finish means for the commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnAiError {
+    Warn,
+    Block,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct AiOptions {
+    provider: Option<ProviderKind>,
+    model: Option<Model>,
+    timeout_sec: Option<NonZeroU64>,
+    on_ai_error: Option<OnAiError>,
+    daily_token_limit: Option<u64>,
+}
+
+/// A model name that is safe to give to another program.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "String")]
+struct Model(String);
+
+impl TryFrom<String> for Model {
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, String> {
+        let is_safe = name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-:/@[]".contains(c));
+        is_safe
+            .then_some(Self(name))
+            .ok_or_else(|| "this is not the name of a model".to_owned())
+    }
+}
+
+impl From<AiOptions> for AiConfig {
+    fn from(written: AiOptions) -> Self {
+        Self {
+            provider: written.provider.unwrap_or(ProviderKind::ClaudeCode),
+            model: written
+                .model
+                .as_ref()
+                .map_or_else(|| "sonnet".to_owned(), |model| model.0.clone()),
+            timeout_sec: written.timeout_sec.map_or(90, NonZeroU64::get),
+            on_ai_error: written.on_ai_error.unwrap_or(OnAiError::Warn),
+            daily_token_limit: written.daily_token_limit,
+            written,
+        }
+    }
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        AiOptions::default().into()
+    }
+}
+
+impl AiConfig {
+    /// The project decides, except that a user can always switch the AI off
+    /// and lower the limit.
+    fn combine(&self, user: AiOptions) -> Self {
+        let own = self.written.clone();
+        let is_off = |options: &AiOptions| options.provider == Some(ProviderKind::None);
+        let provider = if is_off(&own) || is_off(&user) {
+            Some(ProviderKind::None)
+        } else {
+            own.provider.or(user.provider)
+        };
+        let limits = own.daily_token_limit.into_iter();
+        AiOptions {
+            provider,
+            model: own.model.or(user.model),
+            timeout_sec: own.timeout_sec.or(user.timeout_sec),
+            on_ai_error: own.on_ai_error.or(user.on_ai_error),
+            daily_token_limit: limits.chain(user.daily_token_limit).min(),
+        }
+        .into()
+    }
+}
+
+/// Paths that differ per computer and settings for the AI, in `~/.config/odwarden/odwarden.toml`. They
 /// are used in every repository, after the paths of the repository itself.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct UserConfig {
     addons_paths: Vec<PathBuf>,
     odoo_path: Option<PathBuf>,
+    ai: AiOptions,
 }
 
 #[derive(Debug, Deserialize)]
@@ -46,6 +154,7 @@ impl Default for Config {
             odoo_version: SUPPORTED_ODOO.to_owned(),
             addons_paths: vec![PathBuf::from(".")],
             odoo_path: None,
+            ai: AiConfig::default(),
             policy: Policy::default(),
         }
     }
@@ -81,6 +190,7 @@ impl Config {
     fn add(&mut self, user: UserConfig) {
         self.addons_paths.extend(user.addons_paths);
         self.odoo_path = self.odoo_path.take().or(user.odoo_path);
+        self.ai = self.ai.combine(user.ai);
     }
 
     /// Every folder that may hold modules, in the order Odoo searches them.
@@ -189,6 +299,33 @@ mod tests {
             ]
             .map(PathBuf::from)
         );
+    }
+
+    #[test]
+    fn a_user_can_switch_the_ai_off_and_lower_the_limit() {
+        let combine = |project: &str, user: &str| {
+            let (mut config, _) = Config::parse(project).unwrap();
+            config.add(toml::from_str(user).unwrap());
+            config.ai
+        };
+        let ai = combine(
+            "[ai]\nmodel = \"opus\"\ndaily_token_limit = 900",
+            "[ai]\nmodel = \"haiku\"\ntimeout_sec = 5\ndaily_token_limit = 100",
+        );
+        assert_eq!((ai.model.as_str(), ai.timeout_sec), ("opus", 5));
+        assert_eq!(ai.daily_token_limit, Some(100));
+        let ai = combine(
+            "[ai]\nprovider = \"claude-code\"",
+            "[ai]\nprovider = \"none\"",
+        );
+        assert_eq!(ai.provider, ProviderKind::None);
+    }
+
+    #[test]
+    fn a_model_cannot_be_an_option() {
+        assert!(Config::parse("[ai]\nmodel = \"--settings=x\"").is_err());
+        assert!(Config::parse("[ai]\nmodel = \"claude-sonnet-5[1m]\"").is_ok());
+        assert!(Config::parse("[ai]\ntimeout_sec = 0").is_err());
     }
 
     #[test]

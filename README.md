@@ -4,8 +4,9 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 
 **Platform:** Linux only.
 
-**Status:** in development. The commit guard works; the AI review and the
-dashboard are not built yet.
+**Status:** in development. The commit guard works. The AI review works as a
+preview; its findings are not confirmed yet and never block. There is no
+dashboard yet.
 
 ## What works today
 
@@ -26,13 +27,38 @@ Names are only reported when the Odoo source and every module in `depends` can b
 read. Otherwise OdWarden says which module is missing and reports none.
 
 Only your own changes are reported, not problems that were already in the file.
-Everything runs on your computer, without a network connection.
+These checks run on your computer, without a network connection.
 
 If a finding is correct but intended, such as a key made for a test, accept it
 in a comment on the same line or the line above. The reason is required:
 
 ```python
 # odwarden: ignore[security/exposed-secret] test key, not used anywhere
+```
+
+## AI review (preview)
+
+When the checks above pass, [Claude Code](https://code.claude.com/docs) reviews the
+change with the official Odoo 20 rules: security, performance and ORM, and
+guidelines and logic. Its ideas are listed as "unconfirmed preview" with a link to
+the rule. They can be wrong and never block a commit.
+
+- It needs Claude Code, installed and logged in, and uses your own account.
+- **The changed code, and a little code around it, is sent to the AI provider.** Files
+  with a known secret are never sent, and values that look like a password are hidden.
+- The AI gets no tools: it cannot run commands or change files.
+- Every prompt, answer, token count and cost is saved in
+  `~/.local/share/odwarden/odwarden.db`, which only you can read.
+- If the AI cannot answer, the commit is allowed with a note. Ctrl+C stops the review and the commit.
+- `odwarden check --local` works without AI. To always do so, set `provider = "none"`.
+
+```toml
+[ai]                          # in odwarden.toml, or for all projects in
+provider = "claude-code"      # ~/.config/odwarden/odwarden.toml; or "none"
+model = "sonnet"
+timeout_sec = 90              # for one question; a small change needs three
+on_ai_error = "warn"          # or "block"
+daily_token_limit = 500000    # optional; then only the local checks run
 ```
 
 ## Try it
@@ -53,8 +79,12 @@ odwarden hook install         # an existing pre-commit hook keeps running
 | `odwarden check --module <name>` | One whole module |
 | `odwarden check --base <ref>` | The commits of this branch, for example `--base main` |
 
+- `--local` runs no AI; `--full` runs it even when a local check already blocks.
+- `odwarden stats` shows tokens and cost by day and by type of check.
+- `odwarden rules show` tells which rules are used. `odwarden rules update --from <odoo path>`
+  imports newer ones after showing the difference.
 - `--format text`, `json` or `md` selects the output.
-- Exit code 0 means passed, 1 blocked, 2 that OdWarden itself failed.
+- Exit code 0 means passed, 1 blocked, 2 that OdWarden itself failed, 130 stopped.
 - `odwarden doctor` shows which modules are found and which are missing.
 - `odwarden hook status` and `odwarden hook uninstall` do what they say.
 
@@ -84,4 +114,6 @@ kept in `~/.cache/odwarden`, and later only changed files are read again.
 - [Progress](PROGRESS.md)
 - [Design preview](design/preview.html) (download and open in a browser)
 
-Released under the [Apache License 2.0](LICENSE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
+Released under the [Apache License 2.0](LICENSE). The rules in
+[rulepacks/odoo-20](rulepacks/odoo-20) are unmodified files from Odoo, Copyright Odoo S.A.,
+under the [LGPLv3](rulepacks/odoo-20/LICENSE); see [NOTICE](NOTICE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.

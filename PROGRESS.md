@@ -1,13 +1,13 @@
 # Progress
 
-**Next: milestone 4**
+**Next: milestone 5**
 
 | # | Milestone | Status |
 | --- | --- | --- |
 | 1 | [Commit guard](docs/milestones/01-commit-guard.md) | Done |
 | 2 | [Fact checks and hints](docs/milestones/02-facts-and-hints.md) | Done |
 | 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Done |
-| 4 | [AI review](docs/milestones/04-ai-review.md) | Not started |
+| 4 | [AI review](docs/milestones/04-ai-review.md) | Done |
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Not started |
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Not started |
 | 7 | [Dashboard](docs/milestones/07-dashboard.md) | Not started |
@@ -87,6 +87,29 @@
   readable by the user only, in `postcard` format. The files of the repository come from the
   Git index for a commit. New dependencies: `postcard`, `ruff_python_ast`, `ruff_text_size`.
 - Milestone 3: `odwarden doctor` only covers modules. Milestone 8 adds the rest.
+- Milestone 4: AI findings are shown as "unconfirmed preview" in every format, as the milestone
+  asks. They are a `Suggestion`, not a `Finding`: not counted, not saved as issues, never blocking.
+  Milestone 5 must remove this preview, because `CLAUDE.md` forbids unconfirmed findings in output.
+- Milestone 4: the AI review runs by default, also in the commit hook. `provider = "none"` in the
+  settings of the project or of the user switches it off.
+- Milestone 4: the project cannot choose which program runs. Only the environment variable
+  `ODWARDEN_CLAUDE` can, for tests and unusual installations.
+- Milestone 4: the program runs in an empty temporary folder, in its own process group, with two
+  retries at most, so that no connection is noticed in about 3 seconds.
+- Milestone 4: not sent as rules: the sections about comments and JavaScript formatting (style),
+  `odoo-git` and `odoo-stable-policy`. Documents, translations, pictures and copied libraries
+  have a section, but are not reviewed.
+- Milestone 4: a file with a known secret in its new or old version is not sent. Values that look
+  like a real password are masked in the prompt; the AI is told what the mask means.
+- Milestone 4: at most 50 KB of change per question, 3 at the same time and 12 per scan. A larger
+  change is marked incomplete.
+- Milestone 4: reaching `daily_token_limit` does not follow `on_ai_error`. Text read from the
+  provider's cache does not count. The lower limit of project and user is used.
+- Milestone 4: every check is saved, also `--local`. If saving fails, the check still works.
+- Milestone 4: `rules update` reads the last commit of the Odoo checkout, not its working files,
+  and saves to `~/.local/share/odwarden/rules`. The newer of that and the built-in pack is used.
+- Milestone 4: new dependencies: `rusqlite` (bundled SQLite), `include_dir`, `rustix`,
+  `signal-hook`, `tempfile`.
 
 ## Open questions
 - When to make the repository public.
@@ -131,8 +154,21 @@
   39 were hints, as decided above; one was on a model whose name is only known at runtime.
 - 2026-12-31, milestone 3: the same modules without the Enterprise path: 144 lack a dependency.
   No name was reported in them; planted names on 293 lines became hints.
+- 2026-12-31, milestone 4: one real review with Sonnet of 32 new lines in a small module: 3 calls,
+  19.6 s (security 6.4 s, guidelines 16.6 s, performance 19.6 s), 26,976 input and 3,787 output
+  tokens, $0.146 at list price. All 3 planted problems were found (SQL injection, public `sudo`
+  write, query in a loop), and a comment asking not to report was ignored. It also reported a
+  missing flush in SQL that was meant as a correct example; the official rule supports it. 7 findings, because two problems were reported by more than one pass. This is one
+  sample, not an accuracy figure. After it, one sentence was added to the instructions (leave
+  other topics to the other passes), which has not been measured with a real call.
+- 2026-12-31, milestone 4, release build: 20 changed files of `sale` and `account` take 0.19 s with
+  `--local`, and 0.9 s with a fake AI program that answers at once. Without login the real program
+  fails in 0.9 s, offline in 2.9 s. After Ctrl+C everything is gone in 0.5 s.
 
 ## Known problems
+- The same problem can be reported by several passes. Milestone 5 merges duplicates.
+- If OdWarden itself is killed with `kill -9`, a running AI call ends only by itself.
+- Old prompts are not deleted yet (planned for the dashboard, milestone 7).
 - One wrong `_inherit` also makes the fields of that class unknown elsewhere, so it can
   give several findings.
 - Files that nothing loads and removed syntax are reported also when a module is missing,
@@ -146,7 +182,7 @@
 - A real private key made for tests is reported too. It needs an exception; in a file
   without comments (JSON) that is not possible.
 - Hints are broad on purpose: about 21,000 on the whole Odoo source, mostly `sudo` and
-  public methods. Milestone 4 should send only those on changed lines.
+  public methods. Only those on changed lines are sent to the AI, at most 40 per question.
 - Extreme nesting (about 300,000 brackets) crashes the parser; the commit is then
   blocked.
 - If the pre-commit framework is installed again, it replaces our block. Run
@@ -156,8 +192,7 @@
 - Checks see only `Snapshot` (`src/git/snapshot.rs`); add new facts in `src/checks/`.
 - All output goes through `Report::render`, which masks secrets.
 - `checks::run` gives facts and `checks::hints::find` gives hints. `Hint` has no
-  `Serialize` and no way to become a `Finding`; keep it so. `odwarden check` does not
-  compute hints yet, milestone 4 should call `hints::find`. Their text is already masked.
+  `Serialize` and no way to become a `Finding`; keep it so. Only `src/ai/prompt.rs` uses them.
 - `odwarden debug hints` takes the same scopes as `check` and is hidden from the help.
 - `src/index/` reads the modules, `Registry` answers questions for one module, and
   `src/checks/names/` uses it. Raise `VERSION` in `src/index/store.rs` whenever the saved
@@ -166,3 +201,13 @@
   doubts from `names::check`.
 - `tests/names.rs` has a small pretended Odoo source; add new samples there.
 - Tests build fake secrets from parts, so that no file contains one.
+- `src/ai/`: `mod.rs` decides and runs, `prompt.rs` writes the questions, `context.rs` finds code
+  around the change, `claude_code.rs` is the provider, `process.rs` runs and stops programs.
+- The answer already has a `quote` of the code; milestone 5 can use it for validation. It is only in
+  the raw response now. Passwords in the prompt are masked, so compare with the masked line.
+- Error formats of Claude Code 2.1.358 were taken from the real program with a local fake server
+  (`ANTHROPIC_BASE_URL`), which costs nothing. Do the same for new versions.
+- `src/store/mod.rs`: add a new entry to `MIGRATIONS` for every change, never edit an old one.
+- Tests switch the AI off and point `ODWARDEN_CLAUDE` to a missing or fake program (`tests/ai.rs`).
+- The files in `rulepacks/odoo-20` are made with
+  `odwarden rules update --from <odoo> --to rulepacks/odoo-20`.

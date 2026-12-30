@@ -1,0 +1,6 @@
+# Written by `odwarden rules update`. All other files in this folder are unmodified
+# copies from Odoo, Copyright Odoo S.A., under the LGPLv3: see LICENSE and COPYRIGHT.
+odoo_version = "20.0"
+source = "https://github.com/odoo/odoo"
+commit = "fc9151d7c79e4a6131099de3fc0ab7d52b25fd9b"
+commit_time = 1798643887

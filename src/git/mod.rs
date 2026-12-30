@@ -32,7 +32,12 @@ pub struct RawChange {
 
 impl Repo {
     pub fn discover() -> Result<Self> {
-        let output = run(command(Path::new(".")).args(["rev-parse", "--show-toplevel"]))?;
+        Self::at(Path::new("."))
+    }
+
+    /// The repository that this folder is in.
+    pub fn at(folder: &Path) -> Result<Self> {
+        let output = run(command(folder).args(["rev-parse", "--show-toplevel"]))?;
         if !output.status.success() {
             bail!(
                 "not inside the working tree of a Git repository ({})",
@@ -68,6 +73,17 @@ impl Repo {
             .status
             .success()
             .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+    }
+
+    /// The current branch; `None` when a commit is checked out directly.
+    pub fn branch(&self) -> Option<String> {
+        let name = self.git(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+        Some(String::from_utf8_lossy(&name.ok()?).trim().to_owned())
+    }
+
+    /// The last commit; `None` when there is none yet.
+    pub fn head(&self) -> Option<String> {
+        self.commit_id("HEAD").ok().flatten()
     }
 
     /// What staged and working files are compared with: the last commit, or

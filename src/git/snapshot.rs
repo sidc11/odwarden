@@ -8,7 +8,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use imara_diff::{Algorithm, Diff, InternedInput};
+use imara_diff::{Algorithm, Diff, Hunk, InternedInput};
 
 use super::{RawChange, Repo, parse_raw};
 
@@ -72,6 +72,13 @@ impl File {
         }
     }
 
+    /// The places that differ from the previous version, or the whole file.
+    /// Lines are counted from 0 here.
+    pub fn hunks(&self) -> Vec<Hunk> {
+        let old = self.previous.as_ref().map_or(&[][..], |old| &old.content);
+        hunks(old, &self.content)
+    }
+
     /// Whether this line (first line is 1) was added or changed.
     pub fn is_changed(&self, line: u32) -> bool {
         self.previous.as_ref().is_none_or(|previous| {
@@ -91,14 +98,22 @@ pub fn lines(content: &[u8]) -> impl Iterator<Item = &[u8]> {
 }
 
 fn changed_lines(old: &[u8], new: &[u8]) -> HashSet<u32> {
-    let mut input = InternedInput::default();
-    input.update_before(lines(old));
-    input.update_after(lines(new));
-    let diff = Diff::compute(Algorithm::Histogram, &input);
-    diff.hunks()
+    hunks(old, new)
+        .into_iter()
         .flat_map(|hunk| hunk.after)
         .map(|index| index + 1)
         .collect()
+}
+
+/// The places that differ. Lines are counted from 0 here.
+fn hunks(old: &[u8], new: &[u8]) -> Vec<Hunk> {
+    let mut input = InternedInput::default();
+    input.update_before(lines(old));
+    input.update_after(lines(new));
+    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    // Moves a change to where a person would expect it.
+    diff.postprocess_lines(&input);
+    diff.hunks().collect()
 }
 
 impl Snapshot {

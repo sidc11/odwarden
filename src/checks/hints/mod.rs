@@ -6,10 +6,10 @@
 
 mod javascript;
 mod python;
-mod text;
+pub mod text;
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::git::snapshot::{File, Snapshot, lines};
 use crate::report::printable;
@@ -27,6 +27,20 @@ pub struct Hint {
     line: u32,
     /// The line of code, with passwords and secrets masked.
     excerpt: String,
+}
+
+impl Hint {
+    pub fn rule(&self) -> &'static str {
+        self.rule
+    }
+
+    pub fn file(&self) -> &Path {
+        &self.file
+    }
+
+    pub fn line(&self) -> u32 {
+        self.line
+    }
 }
 
 /// Only for `odwarden debug hints`.

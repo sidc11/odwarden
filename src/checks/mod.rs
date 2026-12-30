@@ -82,14 +82,14 @@ fn line_at(content: &[u8], offset: usize) -> u32 {
 }
 
 /// Code copied from another project, which nobody here edits by hand.
-fn is_third_party(path: &Path) -> bool {
+pub fn is_third_party(path: &Path) -> bool {
     let path = path.to_string_lossy();
     let has = |folder: &str| path.starts_with(&folder[1..]) || path.contains(folder);
     has("/static/lib/") || has("/node_modules/") || path.ends_with(".min.js")
 }
 
 /// Lower-case file extension.
-fn extension(path: &Path) -> String {
+pub fn extension(path: &Path) -> String {
     path.extension()
         .map(|extension| extension.to_string_lossy().to_lowercase())
         .unwrap_or_default()

@@ -1,5 +1,6 @@
 //! Values that look like a password, in any text file.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -28,7 +29,7 @@ static UNQUOTED: LazyLock<Regex> = LazyLock::new(|| {
     .expect("pattern is tested")
 });
 
-pub fn find(file: &File) -> Vec<Match> {
+pub(super) fn find(file: &File) -> Vec<Match> {
     // Translations and data tables only hold texts about passwords.
     let kind = extension(&file.path);
     if matches!(kind.as_str(), "po" | "pot" | "csv" | "md" | "rst" | "svg") {
@@ -37,11 +38,7 @@ pub fn find(file: &File) -> Vec<Match> {
     let Ok(content) = std::str::from_utf8(&file.content) else {
         return Vec::new();
     };
-    let is_settings = matches!(
-        kind.as_str(),
-        "env" | "ini" | "conf" | "cfg" | "yml" | "yaml" | "properties"
-    ) || file.path.file_name().is_some_and(|name| name == ".env");
-    let unquoted = is_settings.then(|| UNQUOTED.captures_iter(content));
+    let unquoted = is_settings(&file.path).then(|| UNQUOTED.captures_iter(content));
     QUOTED
         .captures_iter(content)
         .chain(unquoted.into_iter().flatten())
@@ -53,6 +50,14 @@ pub fn find(file: &File) -> Vec<Match> {
         .collect()
 }
 
+/// Files where a value has no quotes.
+fn is_settings(path: &Path) -> bool {
+    matches!(
+        extension(path).as_str(),
+        "env" | "ini" | "conf" | "cfg" | "yml" | "yaml" | "properties"
+    ) || path.file_name().is_some_and(|name| name == ".env")
+}
+
 /// Hides every value behind a password-like name, real or not, and all known
 /// secrets.
 pub fn mask(line: &str) -> String {
@@ -62,6 +67,23 @@ pub fn mask(line: &str) -> String {
     let hide = |found: &Captures| format!("{}{MASK}{}", &found["start"], &found["end"]);
     let line = QUOTED.replace_all(line, hide);
     secrets::redact(&UNQUOTED.replace_all(&line, hide))
+}
+
+/// Hides values that are probably a real password, and all known secrets. The
+/// rest of the line stays as it is, so that it can be reviewed.
+pub fn mask_real(path: &Path, line: &str) -> String {
+    let hide = |found: &Captures| {
+        if looks_real(&found["value"]) {
+            format!("{}{MASK}{}", &found["start"], &found["end"])
+        } else {
+            found[0].to_owned()
+        }
+    };
+    let line = QUOTED.replace_all(line, hide);
+    if is_settings(path) {
+        return secrets::redact(&UNQUOTED.replace_all(&line, hide));
+    }
+    secrets::redact(&line)
 }
 
 /// Leaves out names (`access_token`), placeholders and values filled in later.
@@ -108,6 +130,17 @@ mod tests {
             ("odoo.conf", "admin_passwd = $ADMIN1\n"),
         ] {
             assert!(found(path, content).is_empty(), "{content}");
+        }
+    }
+
+    #[test]
+    fn only_real_values_are_masked_for_a_review() {
+        let mask_real = |line| mask_real(Path::new("a.py"), line);
+        assert_eq!(mask_real("password = 'hunter2'"), "password = '********'");
+        let settings = super::mask_real(Path::new("odoo.conf"), "admin_passwd = hunter2");
+        assert_eq!(settings, "admin_passwd = ********");
+        for line in ["token = 'access_token'", "password = get('main_1')"] {
+            assert_eq!(mask_real(line), line);
         }
     }
 

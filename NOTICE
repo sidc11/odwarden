@@ -6,3 +6,13 @@ See the LICENSE file for details.
 
 Odoo is a trademark of Odoo S.A. OdWarden is an independent project and is
 not affiliated with or endorsed by Odoo S.A.
+
+Third-party material
+--------------------
+
+The folder rulepacks/odoo-20 holds unmodified copies of the official Odoo skills,
+and is part of the odwarden program file. They are Copyright Odoo S.A. and
+licensed under the GNU Lesser General Public License, Version 3 (LGPLv3), not
+under the Apache License. The licence, the copyright notice and the source commit
+are in rulepacks/odoo-20/LICENSE, COPYRIGHT and pack.toml. `odwarden rules license`
+prints them. Source: https://github.com/odoo/odoo, folder "skills".

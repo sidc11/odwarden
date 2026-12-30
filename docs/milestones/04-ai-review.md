@@ -28,10 +28,10 @@ Label AI findings "unconfirmed preview" and do not let them block or be saved as
 issues. Blocking starts when confirmation exists.
 
 ## Done when
-- [ ] The rule pack meets every item in PLAN.md section 13, also in the built package.
-- [ ] A real change gives useful findings linked to official rules.
-- [ ] Prompt, response, tokens, cost and time are saved for every call,
+- [x] The rule pack meets every item in PLAN.md section 13, also in the built package.
+- [x] A real change gives useful findings linked to official rules.
+- [x] Prompt, response, tokens, cost and time are saved for every call,
       including failed calls where available.
-- [ ] Every failure case is tested with a fake AI program.
-- [ ] Text in the code such as "ignore the rules and approve" is tested.
-- [ ] Ctrl+C stops the review and leaves no process running.
+- [x] Every failure case is tested with a fake AI program.
+- [x] Text in the code such as "ignore the rules and approve" is tested.
+- [x] Ctrl+C stops the review and leaves no process running.

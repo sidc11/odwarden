@@ -165,6 +165,11 @@ pub fn check(file: &File) -> Vec<Finding> {
     findings
 }
 
+/// Whether there is a secret anywhere in this content, changed or not.
+pub fn is_in(content: &[u8]) -> bool {
+    !check(&File::new("".into(), content.to_vec(), None)).is_empty()
+}
+
 /// Masks every known secret in text that is about to be shown.
 pub fn redact(text: &str) -> String {
     let mut bytes = text.as_bytes().to_vec();

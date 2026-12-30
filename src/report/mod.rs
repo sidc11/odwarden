@@ -5,6 +5,7 @@ use std::fmt::Write;
 
 use serde::Serialize;
 
+use crate::ai::{Review, Status, Suggestion};
 use crate::checks::secrets::redact;
 use crate::finding::{Finding, Severity};
 use crate::policy::exceptions::Exception;
@@ -28,6 +29,7 @@ pub struct Report {
     /// Findings a person accepted in the code. They do not block.
     pub exceptions: Vec<Exception>,
     pub notices: Vec<String>,
+    pub ai: Review,
 }
 
 impl Report {
@@ -58,8 +60,28 @@ impl Report {
         for exception in &self.exceptions {
             let _ = write!(out, "\nIgnored: {}\n", describe(exception));
         }
-        for notice in &self.notices {
-            let _ = write!(out, "\nNote: {}\n", printable(notice));
+        for notice in self.notes() {
+            let _ = write!(out, "\nNote: {}\n", printable(&notice));
+        }
+        let preview = &self.ai.unconfirmed_preview;
+        if !preview.is_empty() {
+            let _ = write!(
+                out,
+                "\nUNCONFIRMED PREVIEW ({}): {PREVIEW}\n",
+                preview.len()
+            );
+        }
+        for suggestion in preview {
+            let _ = write!(
+                out,
+                "\n  {}   {}\n    {}\n    When: {}\n    Fix: {}\n    Rule: {}\n",
+                place(suggestion),
+                suggestion.rule,
+                printable(&suggestion.problem),
+                printable(&suggestion.failure),
+                printable(&suggestion.fix),
+                suggestion.rule_url,
+            );
         }
         out
     }
@@ -84,13 +106,47 @@ impl Report {
                 let _ = writeln!(out, "- {}", describe(exception));
             }
         }
-        if !self.notices.is_empty() {
+        let notes = self.notes();
+        if !notes.is_empty() {
             out.push_str("\n## Notes\n\n");
-            for notice in &self.notices {
-                let _ = writeln!(out, "- {}", printable(notice));
+            for notice in notes {
+                let _ = writeln!(out, "- {}", printable(&notice));
             }
         }
+        if !self.ai.unconfirmed_preview.is_empty() {
+            let _ = write!(out, "\n## Unconfirmed preview\n\n{PREVIEW}\n");
+        }
+        for suggestion in &self.ai.unconfirmed_preview {
+            let _ = write!(
+                out,
+                "\n- `{}` ([{}]({}))\n  - Problem: {}\n  - When: {}\n  - Fix: {}\n",
+                place(suggestion).replace('`', "'"),
+                suggestion.rule_title,
+                suggestion.rule_url,
+                printable(&suggestion.problem),
+                printable(&suggestion.failure),
+                printable(&suggestion.fix),
+            );
+        }
         out
+    }
+
+    /// The notices, and why there is no complete AI review.
+    fn notes(&self) -> Vec<String> {
+        let reason = self.ai.reason.as_deref().unwrap_or("unknown reason");
+        let about_ai = match self.ai.status {
+            Status::Done | Status::Off | Status::NotNeeded => None,
+            Status::Skipped => {
+                Some("AI review did not run: fix the problems above first.".to_owned())
+            }
+            Status::Budget => Some(format!("AI review stopped: {reason}.")),
+            Status::Incomplete => Some(format!("AI review is incomplete: {reason}.")),
+        };
+        let blocks = self.blocked && self.findings.is_empty();
+        let about_block = blocks
+            .then(|| "Blocked because the settings say `on_ai_error = \"block\"`.".to_owned());
+        let notices = self.notices.iter().cloned();
+        notices.chain(about_ai).chain(about_block).collect()
     }
 
     fn summary(&self) -> String {
@@ -117,6 +173,14 @@ impl Report {
         .collect();
         format!("{result} ({}, {files} checked)", parts.join(", "))
     }
+}
+
+const PREVIEW: &str = "ideas of the AI that nothing has confirmed. They can be wrong, do not \
+    block and are not saved as problems.";
+
+fn place(suggestion: &Suggestion) -> String {
+    let file = printable(&suggestion.file.to_string_lossy());
+    format!("{file}:{}", suggestion.line)
 }
 
 fn describe(exception: &Exception) -> String {
@@ -174,6 +238,7 @@ mod tests {
             )],
             exceptions: Vec::new(),
             notices: vec!["b.xml: too large, not checked".into()],
+            ai: Review::without_calls(Status::Done),
         }
     }
 
@@ -199,6 +264,32 @@ mod tests {
     fn markdown_is_a_task_list() {
         let text = report("a.py").render(Format::Md);
         assert!(text.contains("- [ ] **BLOCKER** `a.py:12`"));
+    }
+
+    #[test]
+    fn unconfirmed_ideas_are_labelled_and_not_counted() {
+        let mut report = report("a.py");
+        report.findings.clear();
+        report.blocked = false;
+        report.ai.unconfirmed_preview.push(Suggestion {
+            rule: "odoo-security/dont-over-sudo".into(),
+            rule_title: "Don't over-sudo".into(),
+            rule_url: "https://example.com".into(),
+            severity: Severity::Blocker,
+            file: "a.py".into(),
+            line: 3,
+            problem: "Bad\u{1b}[2J".into(),
+            failure: "Always".into(),
+            fix: "Remove".into(),
+        });
+        let text = report.render(Format::Text);
+        assert!(text.starts_with("OdWarden: passed (2 files checked)\n"));
+        assert!(text.contains("UNCONFIRMED PREVIEW (1)") && !text.contains('\u{1b}'));
+        assert!(!text.contains("BLOCKER"));
+        assert!(report.render(Format::Md).contains("## Unconfirmed preview"));
+        let json: serde_json::Value = serde_json::from_str(&report.render(Format::Json)).unwrap();
+        assert!(json["findings"].as_array().unwrap().is_empty());
+        assert_eq!(json["ai"]["unconfirmed_preview"][0]["line"], 3);
     }
 
     #[test]

@@ -27,6 +27,8 @@ impl TestRepo {
         let root = temp.path().canonicalize().unwrap().join("repo");
         fs::create_dir(&root).unwrap();
         let repo = Self { temp, root };
+        // Two barriers against real AI calls: it is off, and the program is missing.
+        repo.user_settings("[ai]\nprovider = \"none\"\n");
         repo.git(&["init", "-q", "-b", "main"]);
         repo.git(&["config", "user.name", "Test"]);
         repo.git(&["config", "user.email", "test@example.com"]);
@@ -46,6 +48,13 @@ impl TestRepo {
         let path = self.root.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
+    }
+
+    /// Replaces `~/.config/odwarden/odwarden.toml`.
+    pub fn user_settings(&self, content: &str) {
+        let folder = self.temp.path().join(".config/odwarden");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("odwarden.toml"), content).unwrap();
     }
 
     pub fn write_script(&self, path: &str, content: &str) {
@@ -77,6 +86,8 @@ impl TestRepo {
             .env("HOME", self.temp.path())
             .env("XDG_CONFIG_HOME", self.temp.path().join(".config"))
             .env("XDG_CACHE_HOME", self.temp.path().join(".cache"))
+            .env("XDG_DATA_HOME", self.temp.path().join(".data"))
+            .env("ODWARDEN_CLAUDE", self.temp.path().join("claude"))
             .env("GIT_CONFIG_NOSYSTEM", "1");
         command
     }
