@@ -1,0 +1,24 @@
+/* OdWarden theme. The only place where interface colours are defined.
+   Brand blue is never used for a result; red, amber and green always are. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7fb, #0d1224);
+  --surface: light-dark(#ffffff, #161d35);
+  --surface-2: light-dark(#e9ecf6, #202946);
+  --line: light-dark(#cfd5e6, #35405f);
+  --ink: light-dark(#131a30, #eef1fb);
+  --muted: light-dark(#525c78, #a9b3cf);
+  --brand: light-dark(#2747d9, #93a5ff);
+  --on-brand: light-dark(#ffffff, #0d1224);
+  --blocked: light-dark(#b42332, #ff9a9f);
+  --blocked-bg: light-dark(#fdebec, #41202c);
+  --warning: light-dark(#855000, #f5c05f);
+  --warning-bg: light-dark(#fff2d9, #3b2f1c);
+  --passed: light-dark(#17693f, #7bd8a2);
+  --passed-bg: light-dark(#e3f5ea, #17372f);
+  --font: Inter, "Segoe UI", "Liberation Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", "Liberation Mono", monospace;
+  --radius: 8px;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

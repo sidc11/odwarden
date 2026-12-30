@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OdWarden dashboard design</title>
+<link rel="icon" href="../assets/logo/mark.svg">
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font)}
+a{color:var(--brand)}
+header{background:var(--surface);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:10px max(16px,calc((100vw - 1128px)/2))}
+.logo{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:700;letter-spacing:-.5px}
+.logo svg{width:34px;fill:none}
+nav{display:flex;flex-wrap:wrap;flex:1}
+nav button{border:0;background:none;color:var(--muted);padding:10px 12px;border-radius:var(--radius)}
+nav button[aria-current]{color:var(--brand);background:var(--surface-2);font-weight:600}
+button,select{font:inherit;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+select,.btn{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px}
+.main{background:var(--brand);color:var(--on-brand);border-color:var(--brand);font-weight:600}
+main{max-width:1160px;margin:auto;padding:28px 16px 56px}
+h1{font-size:32px;line-height:1.15;margin:0 0 6px}h2{font-size:20px;margin:32px 0 10px}
+p{max-width:68ch;margin:0 0 12px}.muted{color:var(--muted)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px;margin:22px 0;padding:18px 0;border-block:1px solid var(--line)}
+.figs b{display:block;font-size:30px;line-height:1.2}
+.wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border:0}th{color:var(--muted);font-size:14px;font-weight:600}
+.tag{padding:3px 10px;border-radius:99px;font-size:14px;font-weight:600}
+.blocked{color:var(--blocked);background:var(--blocked-bg)}.warning{color:var(--warning);background:var(--warning-bg)}.passed{color:var(--passed);background:var(--passed-bg)}
+pre{margin:0;padding:14px 16px;font:14px/1.7 var(--mono);overflow-x:auto}
+pre .blocked{display:block;width:max-content;min-width:100%}
+.note{padding:14px 16px;border-top:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px;padding:0 16px}summary{padding:12px 0;font-weight:600;cursor:pointer}
+code{font-family:var(--mono);font-size:.9em}
+@media(max-width:720px){header{justify-content:space-between}nav{order:3;flex:1 0 100%}nav button{padding:10px 8px}}
+footer{border-top:1px solid var(--line);padding:18px max(16px,calc((100vw - 1128px)/2));color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--brand)" d="M34 5 57 13V31C57 44.500 48 54 34 59 20 54 11 44.500 11 31V13Z"/><path stroke="var(--brand)" stroke-width="5" stroke-linecap="round" d="M3.500 32H6"/><path stroke="var(--on-brand)" stroke-width="5" d="M11 32H25"/><circle cx="34" cy="32" r="8.500" stroke="var(--on-brand)" stroke-width="5"/></svg>OdWarden</div>
+  <nav aria-label="Main"><button data-p="overview">Overview</button><button data-p="scan">Scan details</button><button data-p="help">Help</button><button data-p="about">About</button></nav>
+  <select id="theme" aria-label="Theme"><option value="">System theme</option><option value="light">Light</option><option value="dark">Dark</option></select>
+</header>
+<main>
+<section id="overview">
+  <h1>Overview</h1><p class="muted">Design preview with sample data. These are not real scans.</p>
+  <div class="figs"><div><b>3</b>scans</div><div><b>1</b>commit blocked</div><div><b>31,400</b>tokens used</div><div><b>$0.21</b>list-price estimate</div></div>
+  <h2>Recent scans</h2>
+  <div class="wrap"><table><thead><tr><th>Result</th><th>Project</th><th>Branch</th><th>Confirmed problems</th><th>Tokens</th><th>Time</th></tr></thead><tbody>
+  <tr><td><span class="tag blocked">Blocked</span></td><td>bookshop</td><td>search-page</td><td>1 blocker, 1 warning</td><td>14,200</td><td>18 s</td></tr>
+  <tr><td><span class="tag passed">Passed</span></td><td>bookshop</td><td>loan-report</td><td>None</td><td>8,900</td><td>11 s</td></tr>
+  <tr><td><span class="tag warning">Warning</span></td><td>library_portal</td><td>portal-list</td><td>1 warning</td><td>8,300</td><td>12 s</td></tr>
+  </tbody></table></div>
+</section>
+<section id="scan" hidden>
+  <h1>Commit blocked</h1><p>One problem must be fixed before this commit. Sample data.</p>
+  <h2>bookshop/models/book.py</h2>
+  <div class="wrap"><pre>11  def find_books(self, name):
+<span class="blocked">12      self.env.cr.execute("SELECT id FROM book WHERE name = '%s'" % name)</span>13      return self.env.cr.fetchall()</pre>
+  <div class="note"><span class="tag blocked">Blocker</span> <strong>SQL injection on line 12</strong><p style="margin-top:8px">The name is placed directly in the query, so a user could run their own SQL.</p><p>Fix: <code>self.search([('name', '=', name)])</code></p><div class="row"><button class="btn main">Copy fix prompt</button><button class="btn">Not a problem</button></div></div></div>
+  <h2>Token use by check</h2>
+  <div class="wrap"><table><thead><tr><th>Check</th><th>Input</th><th>Output</th><th>Total</th></tr></thead><tbody><tr><td>Security</td><td>4,300</td><td>600</td><td>4,900</td></tr><tr><td>Performance and ORM</td><td>3,500</td><td>400</td><td>3,900</td></tr><tr><td>Guidelines and logic</td><td>3,300</td><td>300</td><td>3,600</td></tr><tr><td>Verification</td><td>1,600</td><td>200</td><td>1,800</td></tr></tbody></table></div>
+</section>
+<section id="help" hidden>
+  <h1>Help</h1><p class="muted">Works offline. The finished version will include search.</p>
+  <h2>Common questions</h2>
+  <details open><summary>My commit was blocked. What now?</summary><p>Open the scan, fix each blocker, stage the files and commit again. Or run <code>odwarden fix</code>.</p></details>
+  <details><summary>A reported problem is wrong</summary><p>Choose “Not a problem” in the scan, or run <code>odwarden wrong ID</code>. It will not return for the same code.</p></details>
+  <details><summary>Why did the AI review not run?</summary><p>Run <code>odwarden doctor</code>. It checks the login, connection and settings.</p></details>
+  <details><summary>Where is my data stored?</summary><p>Scans are stored on this computer. Code under review is sent to the AI provider you configure. Use <code>odwarden check --local</code> to send nothing.</p></details>
+  <h2>Commands</h2>
+  <div class="wrap"><table><tbody><tr><td><code>odwarden check</code></td><td>Check staged code</td></tr><tr><td><code>odwarden add PATH</code></td><td>Check files, then stage them</td></tr><tr><td><code>odwarden commit -m "…"</code></td><td>Check, then commit</td></tr><tr><td><code>odwarden explain ID</code></td><td>Explain a problem simply</td></tr></tbody></table></div>
+</section>
+<section id="about" hidden>
+  <h1>About OdWarden</h1><p>Checks Odoo code before it is committed, and reports only confirmed problems.</p>
+  <h2>Developer</h2><p>Siddharth Chaudhari<br><a href="https://github.com/sidc11">github.com/sidc11</a></p>
+  <h2>For developers</h2><p>The finished page will show the program version, rule pack version, database location, licences and a button to copy diagnostic details without source code.</p>
+  <p class="muted">OdWarden is an independent project and is not affiliated with Odoo S.A.</p>
+</section>
+</main>
+<footer>OdWarden design preview</footer>
+<script>
+{
+  const pages=[...document.querySelectorAll('main section')],tabs=[...document.querySelectorAll('nav button')],theme=document.getElementById('theme');
+  const show=id=>{if(!pages.some(p=>p.id===id))id='overview';pages.forEach(p=>p.hidden=p.id!==id);tabs.forEach(t=>t.dataset.p===id?t.setAttribute('aria-current','page'):t.removeAttribute('aria-current'));scrollTo(0,0)};
+  const paint=v=>{v?document.documentElement.dataset.theme=v:delete document.documentElement.dataset.theme;theme.value=v};
+  const q=new URLSearchParams(location.search);let saved='';try{saved=localStorage.getItem('odwarden-theme')||''}catch{}
+  tabs.forEach(t=>t.onclick=()=>{location.hash='/'+t.dataset.p});addEventListener('hashchange',()=>show(location.hash.slice(2)));
+  theme.onchange=()=>{paint(theme.value);try{localStorage.setItem('odwarden-theme',theme.value)}catch{}};
+  paint(q.get('theme')??saved);show(location.hash.slice(2));
+}
+</script>
+</body>
+</html>
