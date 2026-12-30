@@ -3,6 +3,7 @@
 
 pub mod hooks;
 pub mod snapshot;
+pub mod trial;
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -13,9 +14,12 @@ use std::process::{Command, Output, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+#[derive(Clone)]
 pub struct Repo {
     /// Top folder of the working tree.
     pub root: PathBuf,
+    /// Extra settings for every Git command, see `trial`.
+    environment: Vec<(&'static str, OsString)>,
 }
 
 /// One changed file, as listed by `git diff-index --raw` and `git diff-tree --raw`.
@@ -44,13 +48,44 @@ impl Repo {
                 error_text(&output)
             );
         }
-        Ok(Self {
-            root: path_from_line(output.stdout),
-        })
+        Ok(Self::with_root(path_from_line(output.stdout)))
+    }
+
+    /// For a folder that is known to be the top of a repository.
+    pub fn with_root(root: PathBuf) -> Self {
+        Self {
+            root,
+            environment: Vec::new(),
+        }
     }
 
     pub fn command(&self) -> Command {
-        command(&self.root)
+        self.command_in(&self.root)
+    }
+
+    fn command_in(&self, folder: &Path) -> Command {
+        let mut command = command(folder);
+        command.envs(self.environment.iter().map(|(name, value)| (name, value)));
+        command
+    }
+
+    /// The same repository, but Git uses this file in place of the index.
+    pub fn with_index(&self, index: &Path) -> Self {
+        Self {
+            root: self.root.clone(),
+            environment: vec![("GIT_INDEX_FILE", index.into())],
+        }
+    }
+
+    /// Where Git keeps something of this working tree, such as `index`.
+    pub fn git_path(&self, name: &str) -> Result<PathBuf> {
+        let path = path_from_line(self.git(["rev-parse", "--git-path", name])?);
+        Ok(self.root.join(path))
+    }
+
+    /// The content of all staged files, as one text.
+    pub fn staged_state(&self) -> Result<Vec<u8>> {
+        self.git(["ls-files", "--stage", "-z", "--full-name"])
     }
 
     /// Runs Git and returns its output, or an error when Git fails.
@@ -64,7 +99,7 @@ impl Repo {
         Ok(output.stdout)
     }
 
-    fn commit_id(&self, revision: &str) -> Result<Option<String>> {
+    pub fn commit_id(&self, revision: &str) -> Result<Option<String>> {
         let output = run(self
             .command()
             .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
@@ -185,6 +220,14 @@ fn path_from_line(mut line: Vec<u8>) -> PathBuf {
     PathBuf::from(OsString::from_vec(line))
 }
 
+/// Paths that Git printed with `-z`.
+pub fn paths(output: &[u8]) -> impl Iterator<Item = PathBuf> {
+    output
+        .split(|&byte| byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| PathBuf::from(OsString::from_vec(path.to_vec())))
+}
+
 /// Parses `<id> <type> <size>`.
 fn split_object_header(line: &str) -> Result<(&str, &str, u64)> {
     let mut parts = line.split(' ');
@@ -197,7 +240,7 @@ fn split_object_header(line: &str) -> Result<(&str, &str, u64)> {
     )
 }
 
-fn parse_raw(output: &[u8]) -> Result<Vec<RawChange>> {
+pub fn parse_raw(output: &[u8]) -> Result<Vec<RawChange>> {
     let mut fields = output.split(|&byte| byte == 0);
     let mut changes = Vec::new();
     while let Some(header) = fields.next().filter(|header| !header.is_empty()) {

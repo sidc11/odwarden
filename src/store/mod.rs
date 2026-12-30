@@ -16,7 +16,7 @@ use crate::finding::Finding;
 use crate::rules::data_folder;
 
 /// One entry per version of the layout. Entries are only ever added.
-const MIGRATIONS: [&str; 2] = [
+const MIGRATIONS: [&str; 3] = [
     "
     CREATE TABLE projects (
         id INTEGER PRIMARY KEY,
@@ -105,6 +105,10 @@ const MIGRATIONS: [&str; 2] = [
         used_ms INTEGER NOT NULL
     ) WITHOUT ROWID;
 ",
+    "
+    -- What was checked, so that the commit hook can recognize it.
+    ALTER TABLE scans ADD COLUMN content_key TEXT;
+",
 ];
 
 /// Saved answers that nobody needed for this long are deleted.
@@ -129,6 +133,8 @@ pub struct Scan<'a> {
     pub provider: Option<&'a str>,
     pub model: &'a str,
     pub rule_pack: &'a str,
+    /// Recognizes the same staged content again. Only for `odwarden commit`.
+    pub content_key: Option<&'a str>,
     pub findings: &'a [Finding],
     pub calls: &'a [Call],
     /// Answers to keep, by key.
@@ -147,6 +153,18 @@ pub struct Wrong {
     pub message: String,
     pub code: Option<String>,
     pub reason: Option<String>,
+}
+
+/// A finding of an earlier scan, as it was reported.
+pub struct Saved {
+    pub id: String,
+    pub rule: String,
+    pub severity: String,
+    pub file: String,
+    pub line: u32,
+    pub message: String,
+    pub failure: Option<String>,
+    pub fix: String,
 }
 
 /// Token use of one day or one type of check.
@@ -210,9 +228,10 @@ impl Store {
         )?;
         transaction.execute(
             "INSERT INTO scans (project_id, started_ms, duration_ms, scope, branch, head, blocked,
-                 files_checked, ai_status, ai_reason, provider, model, rule_pack, program_version)
+                 files_checked, ai_status, ai_reason, provider, model, rule_pack, program_version,
+                 content_key)
              VALUES ((SELECT id FROM projects WHERE path = ?1),
-                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 project,
                 scan.started_ms,
@@ -228,6 +247,7 @@ impl Store {
                 scan.provider.map(|_| scan.model),
                 scan.rule_pack,
                 env!("CARGO_PKG_VERSION"),
+                scan.content_key,
             ],
         )?;
         let id = transaction.last_insert_rowid();
@@ -307,6 +327,43 @@ impl Store {
             )
             .ok()?;
         serde_json::from_str(&answer).ok()
+    }
+
+    /// Whether this scan of the project passed, and was about exactly this content.
+    pub fn has_passed(&self, project: &Path, scan: i64, content_key: &str) -> Result<bool> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM scans s JOIN projects p ON p.id = s.project_id
+             WHERE p.path = ?1 AND s.id = ?2 AND s.content_key = ?3 AND NOT s.blocked)",
+            params![project.to_string_lossy(), scan, content_key],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// The newest finding with this id in the project.
+    pub fn finding(&self, project: &Path, id: &str) -> Result<Option<Saved>> {
+        // Findings from before ids existed have an empty one.
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let found = self.connection.query_row(
+            "SELECT f.fingerprint, f.rule, f.severity, f.file, f.line, f.message, f.failure, f.fix
+             FROM findings f JOIN scans s ON s.id = f.scan_id JOIN projects p ON p.id = s.project_id
+             WHERE p.path = ?1 AND f.fingerprint = ?2 ORDER BY f.id DESC LIMIT 1",
+            params![project.to_string_lossy(), id],
+            |row| {
+                Ok(Saved {
+                    id: row.get(0)?,
+                    rule: row.get(1)?,
+                    severity: row.get(2)?,
+                    file: row.get(3)?,
+                    line: row.get(4)?,
+                    message: row.get(5)?,
+                    failure: row.get(6)?,
+                    fix: row.get(7)?,
+                })
+            },
+        );
+        Ok(found.optional()?)
     }
 
     /// Everything marked as wrong in this project, the newest first.
@@ -492,6 +549,7 @@ mod tests {
             provider: Some("fake"),
             model: "m",
             rule_pack: "p",
+            content_key: None,
             findings: &[],
             calls,
             learned: &[],

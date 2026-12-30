@@ -194,7 +194,8 @@ Details: http://127.0.0.1:7420/scans/184
 
 1. **`.odwarden/report.md`**, rewritten by every scan and ignored by Git: a task
    list with file, line, problem, failure scenario, rule and suggested fix.
-2. **`.claude/skills/odwarden/SKILL.md`**, created by `odwarden init`: tells
+2. **`.claude/skills/odwarden/SKILL.md`**, created by `odwarden agents install` (later also
+   by `odwarden init`): tells
    Claude Code to run `odwarden check --format md`, fix the blockers, run it
    again, and never use `--no-verify`. An `AGENTS.md` section does the same for
    other agents.

@@ -7,16 +7,15 @@
 //! - Anything else (a program, a link, a hook that is switched off): it is
 //!   renamed and called by the small script.
 
-use std::ffi::OsString;
 use std::fs;
-use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
 use super::{Repo, path_from_line};
+use crate::files;
 
 const BEGIN: &[u8] = b"# >>> odwarden >>>\n";
 const END: &[u8] = b"# <<< odwarden <<<\n";
@@ -177,24 +176,7 @@ impl HookFile {
 
     /// Replaces the hook in one step: a commit never sees half a file.
     fn write(&self, content: &[u8], mode: u32) -> Result<()> {
-        let mut name = OsString::from(".pre-commit.odwarden-");
-        name.push(std::process::id().to_string());
-        let temporary = self.path.with_file_name(name);
-        let result = (|| {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&temporary)?;
-            file.write_all(content)?;
-            file.set_permissions(fs::Permissions::from_mode(mode))?;
-            drop(file);
-            fs::rename(&temporary, &self.path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        result.with_context(|| format!("cannot write {}", self.path.display()))
+        files::replace(&self.path, content, mode)
     }
 }
 

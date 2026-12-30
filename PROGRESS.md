@@ -1,6 +1,6 @@
 # Progress
 
-**Next: milestone 6**
+**Next: milestone 7**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -9,7 +9,7 @@
 | 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Done |
 | 4 | [AI review](docs/milestones/04-ai-review.md) | Done |
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Done |
-| 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Not started |
+| 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Done |
 | 7 | [Dashboard](docs/milestones/07-dashboard.md) | Not started |
 | 8 | [Easy installation](docs/milestones/08-install.md) | Not started |
 | 9 | [CI and deep checks](docs/milestones/09-ci-deep.md) | Not started |
@@ -131,6 +131,30 @@
 - Milestone 5: the targets did not change. All are met with Sonnet.
 - Milestone 5: new dependency `sha2`. The JSON output has `version` 2: findings have an `id`, and
   `unconfirmed_preview` is gone.
+- Milestone 6: `odwarden add` and the agent guard run the real `git add` on a copy of the index, with a
+  temporary folder for new objects. So they see exactly what would be staged, and a refused secret
+  does not stay in the repository.
+- Milestone 6: the hook skips its check only when `odwarden commit` gives it the number of a saved scan that
+  passed, and the staged content, last commit, settings and rules are still the same.
+- Milestone 6: `odwarden explain` never asks an AI. All 14 facts and all rules that the AI review uses have a
+  saved text (`src/explain/texts.md`, checked by a test). A rule of a newer pack shows its official text.
+- Milestone 6: the commit summary is made without AI. It names areas that are touched and never says that
+  something is wrong. "Very large" is more than 50 files or 1,000 written lines.
+- Milestone 6: restore points are copies in `.git/odwarden/restore`, not Git objects or a stash, so nothing
+  can be pushed or cleaned up by Git. The newest 10 are kept. `undo` saves one too, and refuses when the
+  last commit is another one. Ignored files are neither saved nor touched.
+- Milestone 6: `odwarden fix` needs a terminal and starts Claude Code with `--permission-mode manual`, so the
+  user is asked whatever the settings say. It is refused with `provider = "none"`.
+- Milestone 6: the guard answers with `permissionDecision: deny`. An error of the guard itself gives exit code
+  1, which lets the command run; exit code 2 would stop every command of the agent.
+- Milestone 6: the guard also stops `odwarden wrong <id>`, `odwarden undo`, uninstalling, changing
+  `.git/hooks/pre-commit` and setting `ODWARDEN_HOOK`: only the user decides about these.
+- Milestone 6: when the files of `git add` are not written in the command (`$FILES`, `xargs`), the guard checks
+  all changes and asks to name the files. `git add -p` is allowed; the commit hook checks the result.
+- Milestone 6: new command `odwarden agents install` and `uninstall`; `init` of milestone 8 should use them.
+  The guard is the plain command `odwarden guard`, because the settings are shared with the team.
+- Milestone 6: new dependencies: `tree-sitter-bash` (reads commands) and `jsonc-parser` (changes the
+  settings without touching the rest of the file).
 
 ## Open questions
 - When to make the repository public.
@@ -213,8 +237,21 @@
   code of the cases was checked against the real Odoo index, but not run in Odoo.
 - 2026-12-31, milestone 5, release build: repeated scan from the cache, 20 of the largest files of `sale` and
   `account` with 20 findings: 0.79 s. It was 1.05 s before counting line numbers was made faster.
+- 2026-12-31, milestone 6, real Claude Code 2.1.358 with a local fake server in place of the AI, so without
+  any cost: `git add` of a bad file, `--no-verify` and `-c core.hooksPath` were stopped with the
+  reason, also with `--permission-mode bypassPermissions`. After the repair, add and commit worked. In
+  a real terminal `odwarden fix` asked before the edit, staged nothing, and `undo` restored the file.
+- 2026-12-31, milestone 6, release build, 7,709 files of ten Odoo modules with 20 changed: the guard takes 4 ms
+  for commands without `git add` and 0.4 s with it; `odwarden add` 0.5 s; `odwarden commit` with its hook 0.46 s.
 
 ## Known problems
+- The guard cannot see everything: a script file, a Git alias that exists already, or `git $VARIABLE`. An
+  agent can also change files such as `odwarden.toml` with its edit tool. The hook and CI remain.
+- After `git gc --prune=now`, a restore point can miss content that was only staged. A file marked with
+  `assume-unchanged` is not restored.
+- Files that were ignored when a restore point was made are never deleted by `undo`. New files that are
+  ignored now are not deleted either.
+- Without `odwarden` in PATH, Claude Code shows an error at every command after `agents install`.
 - Sonnet missed `read_check_only`: a method checks only read access, and writes with `sudo` 20 lines
   further down. Step 1 sees 12 lines around a change. Showing it the whole function is the first
   idea to try for better results; it needs a new evaluation.
@@ -222,8 +259,6 @@
   fair argument against a script, so this case is not a perfect measure.
 - After a finding is marked as wrong, the AI can report the same thing under another rule when the
   code changes. Then only the example in step 2 prevents it.
-- `odwarden wrong` needs no permission, so an AI agent could use it to get past a finding. The agent
-  guard of milestone 6 should cover it.
 - If OdWarden itself is killed with `kill -9`, a running AI call ends only by itself.
 - Old prompts are not deleted yet (planned for the dashboard, milestone 7).
 - One wrong `_inherit` also makes the fields of that class unknown elsewhere, so it can
@@ -271,5 +306,12 @@
   (`ANTHROPIC_BASE_URL`), which costs nothing. Do the same for new versions.
 - `src/store/mod.rs`: add a new entry to `MIGRATIONS` for every change, never edit an old one.
 - Tests switch the AI off and point `ODWARDEN_CLAUDE` to a missing or fake program (`tests/ai.rs`).
+- `src/cli/scan.rs` runs one scan for all commands; `record: false` saves nothing (the guard).
+- `src/git/trial.rs` is the copy of the index, `src/restore.rs` the restore points.
+- `src/guard/shell.rs` finds the programs in a command, `src/guard/mod.rs` decides. Add samples to the tests
+  there; `tests/workflow.rs` has the whole commands, with `script` as the terminal.
+- To test with the real Claude Code without cost, give it a small local server as `ANTHROPIC_BASE_URL`
+  that answers `/v1/messages` with `tool_use` blocks, its own `HOME`, and any `ANTHROPIC_API_KEY`.
+- A new rule or fact needs a text in `src/explain/texts.md`; a test fails without it.
 - The files in `rulepacks/odoo-20` are made with
   `odwarden rules update --from <odoo> --to rulepacks/odoo-20`.

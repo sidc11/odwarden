@@ -1,17 +1,23 @@
 //! OdWarden: reviews Odoo code before it is committed.
 
+mod agents;
 mod ai;
 mod checks;
 mod cli;
 mod config;
 mod eval;
+mod explain;
+mod files;
 mod finding;
 mod git;
+mod guard;
 mod index;
 mod policy;
 mod report;
+mod restore;
 mod rules;
 mod store;
+mod summary;
 
 use std::process::ExitCode;
 

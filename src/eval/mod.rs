@@ -149,9 +149,7 @@ pub struct Prepared {
 /// result does not depend on the computer.
 pub fn prepare(case: &Case, pack: &Pack) -> Result<Prepared> {
     let folder = TempDir::new()?;
-    let repo = Repo {
-        root: folder.path().canonicalize()?.join("addons"),
-    };
+    let repo = Repo::with_root(folder.path().canonicalize()?.join("addons"));
     std::fs::create_dir(&repo.root)?;
     let git = |args: &[&str]| {
         // Hooks and signatures of the user have nothing to do with this.

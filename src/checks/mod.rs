@@ -7,7 +7,7 @@ pub mod names;
 pub mod secrets;
 pub mod syntax;
 mod templates;
-mod tree;
+pub mod tree;
 
 use std::collections::HashSet;
 use std::path::Path;

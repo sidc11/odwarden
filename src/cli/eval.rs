@@ -12,8 +12,8 @@ use crate::config::AiConfig;
 use crate::eval::{self, Case, Prepared, Run, score};
 use crate::rules::{Pack, data_folder};
 
-use super::check::{PROGRAM, stop_on_signals};
 use super::print;
+use super::scan::{program, stop_on_signals};
 
 /// Rough numbers for the estimate, from earlier runs.
 const BYTES_PER_TOKEN: usize = 4;
@@ -112,8 +112,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
     std::fs::create_dir_all(&folder)?;
     let stop = Arc::new(AtomicBool::new(false));
     let finished = stop_on_signals(&stop);
-    let program = std::env::var_os(PROGRAM).unwrap_or_else(|| "claude".into());
-    let provider = ClaudeCode::new(program.into())?;
+    let provider = ClaudeCode::new(program())?;
     for (file, mut run) in runs {
         let config = AiConfig::for_model(&run.model, args.timeout)?;
         let todo: Vec<&Case> = open(&run, &cases).collect();

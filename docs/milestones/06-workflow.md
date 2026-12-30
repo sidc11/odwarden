@@ -23,7 +23,7 @@
   then ask the user.
 
 ## Done when
-- [ ] Claude Code runs `git add` on a bad file and is stopped with a clear reason.
-- [ ] Blocked commit, fix, new check, commit works from start to end.
-- [ ] `undo` restores staged, unstaged and new files exactly.
-- [ ] The user's existing `.claude/settings.json` and `AGENTS.md` are kept.
+- [x] Claude Code runs `git add` on a bad file and is stopped with a clear reason.
+- [x] Blocked commit, fix, new check, commit works from start to end.
+- [x] `undo` restores staged, unstaged and new files exactly.
+- [x] The user's existing `.claude/settings.json` and `AGENTS.md` are kept.

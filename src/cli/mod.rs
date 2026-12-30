@@ -1,12 +1,20 @@
 //! Command line.
 
+mod add;
+mod agents;
 mod check;
+mod commit;
 mod debug;
 mod doctor;
 mod eval;
+mod explain;
+mod fix;
+mod guard;
 mod hook;
 mod rules;
+mod scan;
 mod stats;
+mod undo;
 mod wrong;
 
 use std::io::{ErrorKind, Write};
@@ -36,6 +44,16 @@ struct Cli {
 enum Command {
     /// Check code for problems
     Check(check::Args),
+    /// Check files, and stage them with `git add` only when they pass
+    Add(add::Args),
+    /// Check what is staged, show what the commit does, then run `git commit`
+    Commit(commit::Args),
+    /// Fix the reported problems together with Claude Code. You approve every edit
+    Fix(fix::Args),
+    /// Go back to how the files were before `odwarden fix`
+    Undo(undo::Args),
+    /// Explain a problem in simple words, with a bad and a good example
+    Explain(explain::Args),
     /// Remove a wrong finding everywhere and never report it again for the same code
     Wrong(wrong::Args),
     /// Show whether everything that the checks need is found
@@ -48,6 +66,12 @@ enum Command {
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
+    /// Teach AI agents in this repository to use OdWarden
+    #[command(subcommand)]
+    Agents(agents::Action),
+    /// Look at a command before Claude Code runs it. Reads the call from the input
+    #[command(hide = true)]
+    Guard,
     /// Measure how good the AI review is, with prepared changes. Uses many tokens
     Eval(eval::Args),
     /// For developing OdWarden itself
@@ -58,6 +82,13 @@ enum Command {
 pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Check(args) => check::run(args),
+        Command::Add(args) => add::run(args),
+        Command::Commit(args) => commit::run(&args),
+        Command::Fix(args) => fix::run(&args),
+        Command::Undo(args) => undo::run(&args),
+        Command::Explain(args) => explain::run(&args),
+        Command::Agents(action) => agents::run(&action),
+        Command::Guard => Ok(guard::run()),
         Command::Wrong(args) => wrong::run(&args),
         Command::Eval(args) => eval::run(args),
         Command::Doctor => doctor::run(),

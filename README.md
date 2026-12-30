@@ -4,8 +4,8 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 
 **Platform:** Linux only.
 
-**Status:** in development. The commit guard and the AI review work. There is no
-dashboard yet.
+**Status:** in development. The commit guard, the AI review and the commands around them
+work. There is no dashboard yet.
 
 ## What works today
 
@@ -73,6 +73,36 @@ timeout_sec = 90              # for one question; a small change needs three or 
 on_ai_error = "warn"          # or "block"
 daily_token_limit = 500000    # optional; then only the local checks run
 ```
+
+## Fix problems
+
+| Command | What it does |
+| --- | --- |
+| `odwarden add <paths>` | Checks the files, and stages them only when they pass |
+| `odwarden commit -m "..."` | Checks, says in simple words what the commit does and which sensitive areas it touches (access rights, `sudo`, deleting data), then runs `git commit`. The hook does not check twice |
+| `odwarden explain <id>` | Why it is a problem, what could go wrong, and a bad and a good example. Uses no AI |
+| `odwarden fix` | Saves a restore point and opens Claude Code with the report. You approve every edit. Then it checks again. It never stages or commits |
+| `odwarden undo` | Shows what will change, asks, and brings staged, changed and new files back exactly. A second `undo` takes that back; `--list` shows all restore points |
+
+Restore points are in the `.git` folder. Files that Git ignores are not saved and not changed.
+
+## AI agents
+
+Every check writes the confirmed problems to `.odwarden/report.md`, as a list of tasks. Git
+ignores that folder. To make AI agents use OdWarden by themselves:
+
+```
+odwarden agents install       # `uninstall` removes it again
+```
+
+This keeps everything that is already in these files, and adds:
+- a guard to `.claude/settings.json`. It stops Claude Code when `git add` would stage a file with a
+  proven problem, and when a command skips the check (`--no-verify`, `core.hooksPath`);
+- a skill for Claude Code, and a part of `AGENTS.md` for other agents: check, fix, check again,
+  at most 3 times, then ask you.
+
+`odwarden` must be in your PATH for the guard. The guard prevents shortcuts, not attacks: a
+program can hide what it runs.
 
 ## Try it
 

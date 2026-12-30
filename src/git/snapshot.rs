@@ -116,16 +116,19 @@ fn hunks(old: &[u8], new: &[u8]) -> Vec<Hunk> {
     diff.hunks().collect()
 }
 
+/// Every staged change, also deleted and binary files.
+pub fn staged_changes(repo: &Repo) -> Result<Vec<RawChange>> {
+    let base = repo.head_or_empty()?;
+    let mut args = vec!["diff-index", "--cached"];
+    args.extend(RAW_FORMAT);
+    args.extend([&base, "--"]);
+    parse_raw(&repo.git(args)?)
+}
+
 impl Snapshot {
     pub fn take(repo: &Repo, scope: &Scope, addons_paths: &[PathBuf]) -> Result<Self> {
         let mut snapshot = match scope {
-            Scope::Staged => {
-                let base = repo.head_or_empty()?;
-                let mut args = vec!["diff-index", "--cached"];
-                args.extend(RAW_FORMAT);
-                args.extend([&base, "--"]);
-                Self::from_changes(repo, parse_raw(&repo.git(args)?)?)?
-            }
+            Scope::Staged => Self::from_changes(repo, staged_changes(repo)?)?,
             Scope::Base(revision) => {
                 let base = merge_base(repo, revision)?;
                 let mut args = vec!["diff-tree", "-r"];
@@ -311,12 +314,7 @@ fn list_files(repo: &Repo, kinds: &[&str], folders: &[PathBuf]) -> Result<Vec<Pa
     if !output.status.success() {
         bail!("git ls-files failed: {}", super::error_text(&output));
     }
-    Ok(output
-        .stdout
-        .split(|&byte| byte == 0)
-        .filter(|path| !path.is_empty())
-        .map(|path| PathBuf::from(OsString::from_vec(path.to_vec())))
-        .collect())
+    Ok(super::paths(&output.stdout).collect())
 }
 
 /// A file of the repository, in the version that belongs to the scope.
