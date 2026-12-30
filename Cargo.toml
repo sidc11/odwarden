@@ -1,0 +1,29 @@
+[package]
+name = "odwarden"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "Checks Odoo code before it is committed and reports only confirmed problems"
+authors = ["Siddharth Chaudhari"]
+license = "Apache-2.0"
+repository = "https://github.com/sidc11/odwarden"
+publish = false
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+imara-diff = "0.2.0"
+regex = "1.13.2"
+roxmltree = "0.21.3"
+ruff_python_parser = "=0.0.25"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_ignored = "0.1.14"
+serde_json = "1.0.158"
+toml = "1.2.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

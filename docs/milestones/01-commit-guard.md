@@ -24,8 +24,8 @@ Partly staged file, new/renamed/deleted/binary file, first commit in an empty
 repository, file name with spaces, `git commit -a`, Git worktree, existing hook.
 
 ## Done when
-- [ ] A staged syntax error blocks a real `git commit`; fixing it allows it.
-- [ ] A bad line that is in the working tree but not staged does not block.
-- [ ] Secrets are masked in all output.
-- [ ] An existing hook still runs after install, and uninstall restores it.
-- [ ] A 20-file commit is checked in under 1 second.
+- [x] A staged syntax error blocks a real `git commit`; fixing it allows it.
+- [x] A bad line that is in the working tree but not staged does not block.
+- [x] Secrets are masked in all output.
+- [x] An existing hook still runs after install, and uninstall restores it.
+- [x] A 20-file commit is checked in under 1 second.
