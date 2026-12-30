@@ -66,7 +66,7 @@ cannot be stopped. `odwarden add` is the checked version. When Claude Code runs
 ### Limits of a local hook
 `git commit --no-verify` skips it, and some Git operations (such as rebase) do
 not run it. Real enforcement needs `odwarden check --base <branch>` in CI with
-that check marked as required. CI is therefore part of the paid-product scope.
+that check marked as required. CI is therefore part of the first full release.
 
 ## 3. The checks
 
@@ -317,9 +317,10 @@ Work stays on the branch `auto/milestones` until it is reviewed. It stops before
 milestones marked "Needs you first" (5, 8 and 9).
 
 ### Brand and web design
-- Logo: a commit line stopped at a shield, in `assets/logo/`.
-- Theme: `design/theme.css`, light and dark. Blue is the brand; red, amber and
-  green are only for results.
+- Logo: same family as OdHive and OdPulse, a hexagon "O" with a shield inside.
+  Files and rules are in `assets/logo/`.
+- Theme: `design/theme.css`, light and dark. Ink and neutral greys with one violet
+  accent; red, amber and green are only for results.
 - Dashboard design: `design/preview.html`, including Help and About.
 - A public website is separate and comes after milestone 8, using the same theme.
 
@@ -336,7 +337,8 @@ milestones marked "Needs you first" (5, 8 and 9).
 | Commercial use | Each customer uses their own Claude account; check Anthropic's terms before selling |
 | Free alternatives (pylint-odoo, OCA hooks) | Compete on Odoo 20 rules, logic review, fix guidance and dashboard |
 
-## 13. Decision still needed
+## 13. Licence
 
-Open source, paid, or free core with paid team features? Needed before
-milestone 8. It affects licensing and how the official skills are shipped.
+OdWarden's own code is MIT. The official Odoo skills in `rulepacks/` stay under
+LGPLv3 and are kept as separate files with their licence and notices. MIT also
+allows paid services or team features later, but anyone may reuse the MIT code.

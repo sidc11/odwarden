@@ -1,8 +1,8 @@
 # Milestone 8: Easy installation
 
-**Needs you first:** choose the licence and approve any publishing.
+**Needs you first:** approve publishing and making the repository public.
 
-**Needs:** 7, and the licence decision. **Result:** a new user is ready in
+**Needs:** 7. **Result:** a new user is ready in
 a few minutes.
 
 ## Build

@@ -1,15 +1,15 @@
 /* OdWarden theme. The only place where interface colours are defined.
-   Brand blue is never used for a result; red, amber and green always are. */
+   Ink and neutrals match OdPulse. Violet is the only accent and is never used for a result; red, amber and green always are. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f7fb, #0d1224);
-  --surface: light-dark(#ffffff, #161d35);
-  --surface-2: light-dark(#e9ecf6, #202946);
-  --line: light-dark(#cfd5e6, #35405f);
-  --ink: light-dark(#131a30, #eef1fb);
-  --muted: light-dark(#525c78, #a9b3cf);
-  --brand: light-dark(#2747d9, #93a5ff);
-  --on-brand: light-dark(#ffffff, #0d1224);
+  --bg: light-dark(#f6f8fb, #0b111c);
+  --surface: light-dark(#ffffff, #121a28);
+  --surface-2: light-dark(#eceff5, #1c2637);
+  --line: light-dark(#d9e0ea, #2a374d);
+  --ink: light-dark(#0e1726, #eef2f7);
+  --muted: light-dark(#5b6678, #9ba6b9);
+  --brand: light-dark(#5b38ee, #a996ff);
+  --on-brand: light-dark(#ffffff, #0e1726);
   --blocked: light-dark(#b42332, #ff9a9f);
   --blocked-bg: light-dark(#fdebec, #41202c);
   --warning: light-dark(#855000, #f5c05f);

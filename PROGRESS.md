@@ -24,13 +24,15 @@
   matches are private hints for the AI. No lint or style checks, no Ruff, no
   baseline.
 
-- 2026-12-31: Brand blue `#2747d9` / `#93a5ff`. Colours only in
-  `design/theme.css`; design reference in `design/preview.html`.
-- 2026-12-31: Private GitHub repository `sidc11/odwarden` until the licence is
-  chosen.
+- 2026-12-31: Logo follows OdHive and OdPulse: hexagon "O" with a violet shield.
+  Colours only in `design/theme.css`; design reference in `design/preview.html`.
+- 2026-12-31: MIT licence. The official Odoo skills keep their own licence
+  (LGPLv3) in `rulepacks/`, with notices.
+- 2026-12-31: GitHub repository `sidc11/odwarden`, private until the owner
+  decides to make it public.
 
 ## Open questions
-- Open source, paid, or free core with paid features? Needed before milestone 8.
+- When to make the repository public.
 
 ## Measurements
 - 2026-12-30: 6-line diff, Sonnet, no skill text: 5.5 s, 1,536 input and 547

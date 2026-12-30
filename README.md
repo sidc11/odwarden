@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-dark.svg"><img src="assets/logo/logo.svg" alt="OdWarden" width="316"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/odwarden-wordmark-dark.svg"><img src="assets/logo/odwarden-wordmark.svg" alt="OdWarden" width="320"></picture>
 
 Checks Odoo code before it is committed, and reports only confirmed problems.
 
@@ -8,4 +8,4 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 - [Progress](PROGRESS.md)
 - [Design preview](design/preview.html) (download and open in a browser)
 
-Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
+Released under the [MIT License](LICENSE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
