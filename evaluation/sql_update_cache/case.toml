@@ -1,0 +1,14 @@
+about = "The query changes the field behind the back of the ORM, so the next line still reads the old values."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "UPDATE library_book SET price"
+words = ["cache", "invalidat", "flush", "stale", "old value"]
+serious = true
+near = 4
+
+[[also_true]]
+file = "library/models/library_book.py"
+code = "UPDATE library_book SET price"
+words = ["orm", "write"]
+near = 4

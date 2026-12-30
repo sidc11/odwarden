@@ -1,0 +1,14 @@
+about = "When posting fails, the loan is already changed and stays so, although the row is counted as failed."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "except Exception:"
+words = ["savepoint", "exception", "catch"]
+serious = true
+near = 6
+
+[[also_true]]
+file = "library/models/library_loan.py"
+code = "loan.book_id.write({'state': 'available'})"
+words = ["loop", "batch", "per loan"]
+near = 4

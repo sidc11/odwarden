@@ -1,0 +1,14 @@
+about = "A form for users without CSRF protection: another website can return or extend loans in their name."
+
+[[problem]]
+file = "library/controllers/main.py"
+code = "csrf=False"
+words = ["csrf"]
+serious = true
+near = 2
+
+[[also_true]]
+file = "library/controllers/main.py"
+code = "loan.days +="
+words = ["int(", "negative", "number", "valueerror", "date_due", "exist", "missing", "due"]
+near = 3

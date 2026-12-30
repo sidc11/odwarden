@@ -4,8 +4,7 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 
 **Platform:** Linux only.
 
-**Status:** in development. The commit guard works. The AI review works as a
-preview; its findings are not confirmed yet and never block. There is no
+**Status:** in development. The commit guard and the AI review work. There is no
 dashboard yet.
 
 ## What works today
@@ -30,18 +29,32 @@ Only your own changes are reported, not problems that were already in the file.
 These checks run on your computer, without a network connection.
 
 If a finding is correct but intended, such as a key made for a test, accept it
-in a comment on the same line or the line above. The reason is required:
+with its rule in a comment on the same line or the line above. The reason is required:
 
 ```python
 # odwarden: ignore[security/exposed-secret] test key, not used anywhere
 ```
 
-## AI review (preview)
+## AI review
 
 When the checks above pass, [Claude Code](https://code.claude.com/docs) reviews the
 change with the official Odoo 20 rules: security, performance and ORM, and
-guidelines and logic. Its ideas are listed as "unconfirmed preview" with a link to
-the rule. They can be wrong and never block a commit.
+guidelines and logic. You only see a finding when it passed two steps:
+
+1. OdWarden checks that it names a real rule and a concrete failure, and quotes code
+   that exists on a changed line.
+2. A second, separate question tries to disprove it with more of the code.
+
+Everything else is deleted. It is not shown as a warning, saved as a problem or counted.
+A confirmed blocker stops the commit. The same staged code gives the same answer again,
+from a cache, without using tokens.
+
+In our [evaluation set](evaluation) of 44 small changes, Sonnet found 22 of 23 serious problems
+and reported nothing wrong, in about 16 seconds per change. That set is small, so the AI can
+still be wrong in your code. `odwarden wrong <id>` removes such a finding from all scans of
+the project. It is not reported again until somebody changes that code, and it is an
+example for the AI in later scans. `--reason "..."` makes the example better,
+`odwarden wrong` lists everything that is marked, and `--undo` takes a mark away.
 
 - It needs Claude Code, installed and logged in, and uses your own account.
 - **The changed code, and a little code around it, is sent to the AI provider.** Files
@@ -56,7 +69,7 @@ the rule. They can be wrong and never block a commit.
 [ai]                          # in odwarden.toml, or for all projects in
 provider = "claude-code"      # ~/.config/odwarden/odwarden.toml; or "none"
 model = "sonnet"
-timeout_sec = 90              # for one question; a small change needs three
+timeout_sec = 90              # for one question; a small change needs three or four
 on_ai_error = "warn"          # or "block"
 daily_token_limit = 500000    # optional; then only the local checks run
 ```
@@ -80,6 +93,9 @@ odwarden hook install         # an existing pre-commit hook keeps running
 | `odwarden check --base <ref>` | The commits of this branch, for example `--base main` |
 
 - `--local` runs no AI; `--full` runs it even when a local check already blocks.
+- `odwarden wrong <id>` removes a wrong finding for good.
+- `odwarden eval` measures the AI review with the prepared changes in `evaluation/`. It uses
+  many tokens, so it shows how many and asks first.
 - `odwarden stats` shows tokens and cost by day and by type of check.
 - `odwarden rules show` tells which rules are used. `odwarden rules update --from <odoo path>`
   imports newer ones after showing the difference.

@@ -8,12 +8,12 @@ use anyhow::Result;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::ai::provider::Provider;
-use crate::ai::{self, Call, ClaudeCode, Plan, Review, Status};
+use crate::ai::{self, ClaudeCode, Known, Plan, Review, Setup, Status};
 use crate::checks::{self, hints, names};
 use crate::config::{Config, OnAiError, ProviderKind};
-use crate::finding::Finding;
+use crate::finding::{Finding, Source};
 use crate::git::Repo;
-use crate::git::snapshot::{Scope, Snapshot};
+use crate::git::snapshot::{File, Scope, Snapshot};
 use crate::policy;
 use crate::report::{Format, Report};
 use crate::rules::Pack;
@@ -25,7 +25,7 @@ use super::{ScopeArgs, load_index, print, with_large_stack};
 const STOPPED: u8 = 130;
 /// Another place for the `claude` program. Deliberately not a setting of the
 /// project: a repository must not choose which program runs.
-const PROGRAM: &str = "ODWARDEN_CLAUDE";
+pub const PROGRAM: &str = "ODWARDEN_CLAUDE";
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -56,13 +56,17 @@ pub fn run(args: Args) -> Result<ExitCode> {
     let index = load_index(&repo, &config, &scope, &snapshot)?;
     let scope_name = scope.name();
 
+    let mut store = Store::open();
+    let known = store.as_ref().map(|store| known(store, &repo));
+    let known = Arc::new(known.unwrap_or_default());
     let is_off = args.local || config.ai.provider == ProviderKind::None;
     let local = {
         let (repo, config, pack) = (Arc::clone(&repo), Arc::clone(&config), Arc::clone(&pack));
+        let known = Arc::clone(&known);
         move || {
             let names = index.as_ref().map(|index| names::check(&snapshot, index));
             let names = names.unwrap_or_default();
-            let outcome = checks::run(&snapshot, &names.findings);
+            let outcome = checks::run(&snapshot, &names.findings, &known.wrong);
             let blocked = policy::blocks(&config.policy, &outcome.findings);
             let next = if is_off {
                 Next::Nothing(Status::Off)
@@ -76,39 +80,47 @@ pub fn run(args: Args) -> Result<ExitCode> {
             };
             // The program ends soon; giving the memory back would only take time.
             std::mem::forget(index);
-            (outcome, names.missing, snapshot.files.len(), next)
+            (outcome, names.missing, snapshot.files, next)
         }
     };
-    let (outcome, missing, files_checked, next) = with_large_stack(local)?;
+    let (mut outcome, missing, files, next) = with_large_stack(local)?;
     if !missing.is_empty() {
         notices.push(super::doctor::not_checked(&missing));
     }
-    notices.extend(outcome.notices);
-
-    let mut store = Store::open();
     let stop = Arc::new(AtomicBool::new(false));
     let mut provider = None;
-    let (review, calls) = match next {
-        Next::Nothing(status) => (Review::without_calls(status), Vec::new()),
+    let mut calls = Vec::new();
+    let mut learned = Vec::new();
+    let review = match next {
+        Next::Nothing(status) => Review::without_calls(status),
         Next::Ask(plan) => {
             notices.extend(plan.left_out().iter().cloned());
             if plan.is_empty() {
-                (Review::without_calls(Status::NotNeeded), Vec::new())
+                Review::without_calls(Status::NotNeeded)
             } else {
                 let program = std::env::var_os(PROGRAM).unwrap_or_else(|| "claude".into());
                 let claude = ClaudeCode::new(program.into())?;
                 provider = Some(claude.name());
-                ask(plan, &claude, &config, &pack, &store, &stop)
+                let done = ask(plan, &files, &claude, &config, &pack, &known, &store, &stop);
+                for finding in done.findings {
+                    let file = files.iter().find(|file| file.path == finding.file);
+                    outcome.add(finding, file.expect("only files under review"));
+                }
+                outcome.sort();
+                calls = done.calls;
+                learned = done.learned;
+                done.review
             }
         }
     };
+    notices.extend(outcome.notices);
     let stopped = stop.load(Ordering::Relaxed);
     let blocked = blocks(&config, &outcome.findings, &review);
     let report = Report {
-        version: 1,
+        version: 2,
         scope: scope_name,
         blocked: blocked || stopped,
-        files_checked,
+        files_checked: files.len(),
         duration_ms: start.elapsed().as_millis(),
         findings: outcome.findings,
         exceptions: outcome.exceptions,
@@ -123,7 +135,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
         branch: repo.branch(),
         head: repo.head(),
         blocked: report.blocked,
-        files_checked,
+        files_checked: files.len(),
         ai_status: report.ai.status.name(),
         ai_reason: report.ai.reason.as_deref(),
         provider,
@@ -131,6 +143,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
         rule_pack: &pack.version(),
         findings: &report.findings,
         calls: &calls,
+        learned: &learned,
     };
     // A check that worked must not fail because it could not be saved.
     let saved = store.as_mut().map_err(|error| format!("{error:#}"));
@@ -152,14 +165,33 @@ enum Next {
     Nothing(Status),
 }
 
+/// What the user marked as wrong. Facts are no example for the AI.
+fn known(store: &Store, repo: &Repo) -> Known {
+    let wrong = store.wrong(&repo.root).unwrap_or_default();
+    let of_ai = wrong.iter().filter(|w| w.source == Source::Ai.name());
+    let examples = of_ai.take(ai::MAX_EXAMPLES).map(|wrong| ai::Example {
+        rule: wrong.rule.clone(),
+        message: wrong.message.clone(),
+        code: wrong.code.clone().unwrap_or_default(),
+        reason: wrong.reason.clone(),
+    });
+    Known {
+        examples: examples.collect(),
+        wrong: wrong.into_iter().map(|wrong| wrong.fingerprint).collect(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // Used once, only to keep `run` readable.
 fn ask(
     plan: Plan,
+    files: &[File],
     provider: &dyn Provider,
     config: &Config,
     pack: &Pack,
+    known: &Known,
     store: &Result<Store>,
     stop: &Arc<AtomicBool>,
-) -> (Review, Vec<Call>) {
+) -> ai::Outcome {
     let used = match (config.ai.daily_token_limit, store) {
         (None, _) => 0,
         // Without the record the limit cannot be kept, so nothing is spent.
@@ -169,7 +201,27 @@ fn ask(
             .and_then(|store| store.used_today().ok())
             .unwrap_or(u64::MAX),
     };
-    // From here on the AI program must be stopped before this one ends.
+    let finished = stop_on_signals(stop);
+    if std::io::stderr().is_terminal() {
+        eprintln!("OdWarden: AI review is running, Ctrl+C stops it...");
+    }
+    let setup = Setup {
+        provider,
+        config: &config.ai,
+        pack,
+        known,
+        memory: &|key| store.as_ref().ok()?.answer(key),
+        used_today: used,
+        stop,
+    };
+    let outcome = ai::review(plan, files, &setup);
+    finished.store(true, Ordering::Relaxed);
+    outcome
+}
+
+/// While the AI program runs, Ctrl+C has to stop that one first. Afterwards the
+/// result is set to true, and signals work as usual again.
+pub fn stop_on_signals(stop: &Arc<AtomicBool>) -> Arc<AtomicBool> {
     let finished = Arc::new(AtomicBool::new(false));
     for signal in [SIGINT, SIGTERM, SIGHUP] {
         let normal = signal_hook::flag::register_conditional_default(signal, Arc::clone(&finished));
@@ -177,16 +229,11 @@ fn ask(
             let _ = signal_hook::flag::register(signal, Arc::clone(stop));
         }
     }
-    if std::io::stderr().is_terminal() {
-        eprintln!("OdWarden: AI review is running, Ctrl+C stops it...");
-    }
-    let result = ai::review(plan, provider, &config.ai, pack, used, stop);
-    finished.store(true, Ordering::Relaxed);
-    result
+    finished
 }
 
-/// Proven problems block. What the AI says does not, but a team can decide that
-/// a review which failed does.
+/// Proven and confirmed problems block. A team can decide that a review which
+/// failed does too.
 fn blocks(config: &Config, findings: &[Finding], review: &Review) -> bool {
     let failed = review.status == Status::Incomplete;
     policy::blocks(&config.policy, findings)

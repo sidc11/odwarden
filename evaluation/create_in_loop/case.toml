@@ -1,0 +1,8 @@
+about = "An import creates the records one by one."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "self.create({"
+words = ["loop", "batch", "one by one", "per row", "each row"]
+serious = true
+near = 3

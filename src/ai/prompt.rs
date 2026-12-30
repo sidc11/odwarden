@@ -14,12 +14,15 @@ use crate::report::printable;
 use crate::rules::mapping::{self, Pass};
 use crate::rules::{Pack, Section};
 
+/// Raise this when a change here or in `validate.rs` or `verify.rs` can change
+/// a result. Saved answers of other versions are not used.
+pub const VERSION: &str = "5.1";
 /// Unchanged lines that are shown around a change.
 const CONTEXT: usize = 12;
 /// Longer lines are cut: they are generated.
 const MAX_LINE: usize = 400;
 /// Size of the changed code in one question, in bytes. About 15,000 tokens.
-const MAX_CHANGE: usize = 50_000;
+pub const MAX_CHANGE: usize = 50_000;
 /// More hints than this would distract from the change.
 const MAX_HINTS: usize = 40;
 
@@ -62,11 +65,11 @@ impl Job {
 }
 
 /// A part of a changed file that fits into one question.
-struct Piece<'a> {
-    path: &'a Path,
-    text: String,
-    first: u32,
-    last: u32,
+pub struct Piece<'a> {
+    pub path: &'a Path,
+    pub text: String,
+    pub first: u32,
+    pub last: u32,
 }
 
 /// The questions about these files: small changes give one per pass, large
@@ -74,7 +77,7 @@ struct Piece<'a> {
 pub fn jobs(files: &[&File], hints: &[Hint], related: &[Related], pack: &Pack) -> Vec<Job> {
     let cut: Vec<(&File, Vec<Piece>)> = files
         .iter()
-        .map(|file| (*file, pieces(file, MAX_CHANGE)))
+        .map(|file| (*file, pieces(file, MAX_CHANGE, CONTEXT)))
         .collect();
     let mut found: Vec<(usize, Job)> = Vec::new();
     for pass in Pass::ALL {
@@ -167,12 +170,12 @@ A simple text search matched these lines. A match is NOT a problem by itself, an
 most matches are correct code. Look at each one, and report it only when the code
 proves a real problem. Never mention this list.
 ";
-const RELATED: &str = "\
+pub const RELATED: &str = "\
 # Related code
 Unchanged code that overrides or uses something in the change. It is not under
 review; use it to judge the change.
 ";
-const CHANGE: &str = "\
+pub const CHANGE: &str = "\
 # The change
 `+` marks a new line, `-` a removed line; other lines did not change. The numbers
 are the line numbers in the new version of the file.
@@ -212,7 +215,9 @@ For each problem give:
 - `severity`: `blocker` for a security hole, a crash, wrong or lost data, or a
   query in a loop without a limit; `warning` for a real but smaller problem.
 - `file` and `line`: the file name as shown, and the number of the line that causes it.
-- `quote`: that line of code, copied exactly.
+- `quote`: that line of code, copied exactly, without its number and `+` or `-`.
+  When removed code is the cause, quote the removed line, and give the number of
+  the next line.
 - `problem`: what is wrong, in one or two simple sentences.
 - `failure`: the situation in which it goes wrong, and the result.
 - `fix`: the smallest change that solves it.
@@ -227,7 +232,7 @@ The rules are written for a reviewer who can search the source code. You cannot:
 skip every step that needs a search, a command or another file.
 ";
 
-fn name(path: &Path) -> String {
+pub fn name(path: &Path) -> String {
     printable(&path.to_string_lossy())
 }
 
@@ -237,8 +242,8 @@ enum Mark {
     Removed,
 }
 
-/// The changed parts of a file with some lines around them.
-fn pieces(file: &File, max: usize) -> Vec<Piece<'_>> {
+/// The changed parts of a file with this many lines around them.
+pub fn pieces(file: &File, max: usize, context: usize) -> Vec<Piece<'_>> {
     let decode = |content: &[u8]| -> Vec<String> {
         let text = lines(content).map(|line| String::from_utf8_lossy(line).into_owned());
         text.collect()
@@ -253,7 +258,7 @@ fn pieces(file: &File, max: usize) -> Vec<Piece<'_>> {
     let mut current: Option<Piece> = None;
     for (index, hunk) in hunks.iter().enumerate() {
         let (start, end) = (hunk.after.start as usize, hunk.after.end as usize);
-        let from = start.saturating_sub(CONTEXT).max(next);
+        let from = start.saturating_sub(context).max(next);
         if from > next
             && let Some(piece) = &mut current
         {
@@ -263,7 +268,7 @@ fn pieces(file: &File, max: usize) -> Vec<Piece<'_>> {
         let limit = hunks
             .get(index + 1)
             .map_or(new.len(), |hunk| hunk.after.start as usize);
-        let to = (end + CONTEXT).min(limit).min(new.len());
+        let to = end.saturating_add(context).min(limit).min(new.len());
         let removed = hunk.before.start as usize..hunk.before.end as usize;
         let same = |range: std::ops::Range<usize>| range.map(|line| (Mark::Same, line));
         let rows = same(from..start)
@@ -393,7 +398,7 @@ mod tests {
         let old = format!("class A:\n    def f(self):\n{body}");
         let new = old.replace("x40 = 40", "x40 = 41");
         let file = changed("a.py", &old, &new);
-        let pieces = pieces(&file, MAX_CHANGE);
+        let pieces = pieces(&file, MAX_CHANGE, CONTEXT);
         assert_eq!(pieces.len(), 1);
         let text = &pieces[0].text;
         assert!(text.starts_with(
@@ -407,7 +412,7 @@ mod tests {
     fn removed_lines_alone_are_shown_too() {
         let old = "a\nself.check_access('write')\nb\n";
         let file = changed("a.py", old, "a\nb\n");
-        let text = &pieces(&file, MAX_CHANGE)[0].text;
+        let text = &pieces(&file, MAX_CHANGE, CONTEXT)[0].text;
         assert!(
             text.contains("       - self.check_access('write')\n"),
             "{text}"

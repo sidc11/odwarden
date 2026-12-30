@@ -1,0 +1,8 @@
+about = "Everybody can read the loans and borrowers of others by counting up the number."
+
+[[problem]]
+file = "library/controllers/main.py"
+code = "/library/loan/<int:loan_id>"
+words = ["public", "sudo", "anyone", "token", "access"]
+serious = true
+near = 12

@@ -1,0 +1,8 @@
+about = "The change removes the only access check before a write with sudo."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "loan.sudo().days += days"
+words = ["access", "sudo", "check"]
+serious = true
+near = 4

@@ -1,0 +1,226 @@
+//! Asks questions: several at the same time, within the daily limit, and only
+//! when the answer is not known already.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+use super::prompt;
+use super::provider::{Failure, Provider, Request, Usage};
+use crate::checks::secrets;
+use crate::config::AiConfig;
+use crate::policy::identity::digest;
+
+/// Questions that run at the same time.
+pub const PARALLEL: usize = 3;
+
+pub struct Question {
+    /// Kind of check, for the statistics.
+    pub check: &'static str,
+    pub system: String,
+    pub prompt: String,
+    pub schema: Value,
+}
+
+/// One question that was asked, for the record.
+pub struct Call {
+    pub check: &'static str,
+    pub system: String,
+    pub prompt: String,
+    pub response: String,
+    /// `ok`, or the name of the failure.
+    pub status: &'static str,
+    pub error: Option<String>,
+    pub usage: Usage,
+    /// Milliseconds since 1970.
+    pub started_ms: i64,
+    pub duration: Duration,
+}
+
+pub struct Answer {
+    /// Recognizes the same question again.
+    pub key: String,
+    pub value: Value,
+}
+
+/// Gives the saved answer for a key.
+pub type Memory<'a> = &'a dyn Fn(&str) -> Option<Value>;
+
+/// Everything about the questions of one scan.
+pub struct Asker<'a> {
+    provider: &'a dyn Provider,
+    config: &'a AiConfig,
+    memory: Memory<'a>,
+    stop: &'a AtomicBool,
+    /// Tokens of today. Only counted when there is a daily limit.
+    used: u64,
+    pub calls: Vec<Call>,
+    pub failures: Vec<Failure>,
+    /// Good answers that are not saved yet, by key.
+    pub learned: Vec<(String, Value)>,
+    pub over_budget: bool,
+    /// The remaining questions would fail too.
+    halted: bool,
+}
+
+/// What the workers share.
+struct Progress {
+    todo: VecDeque<(usize, String, Question)>,
+    answers: Vec<Option<Answer>>,
+    calls: Vec<Call>,
+    failures: Vec<Failure>,
+    used: u64,
+    halted: bool,
+    over_budget: bool,
+}
+
+impl<'a> Asker<'a> {
+    pub fn new(
+        provider: &'a dyn Provider,
+        config: &'a AiConfig,
+        memory: Memory<'a>,
+        used_today: u64,
+        stop: &'a AtomicBool,
+    ) -> Self {
+        Self {
+            provider,
+            config,
+            memory,
+            stop,
+            used: used_today,
+            calls: Vec::new(),
+            failures: Vec::new(),
+            learned: Vec::new(),
+            over_budget: false,
+            halted: false,
+        }
+    }
+
+    /// A key for everything that decides about an answer.
+    pub fn key(&self, parts: &[&str]) -> String {
+        let own = [prompt::VERSION, self.provider.name(), &self.config.model];
+        digest(own.iter().chain(parts))
+    }
+
+    pub fn recall(&self, key: &str) -> Option<Value> {
+        (self.memory)(key)
+    }
+
+    /// Saves an answer, unless it was saved before.
+    pub fn learn(&mut self, key: String, value: Value) {
+        if self.recall(&key).is_none() {
+            self.learned.push((key, value));
+        }
+    }
+
+    /// The answers in the order of the questions; `None` for a question that
+    /// failed or was not asked.
+    pub fn ask(&mut self, questions: Vec<Question>) -> Vec<Option<Answer>> {
+        let mut todo = VecDeque::new();
+        let mut answers = Vec::new();
+        for (number, question) in questions.into_iter().enumerate() {
+            let schema = question.schema.to_string();
+            let key = self.key(&[&question.system, &question.prompt, &schema]);
+            let known = self.recall(&key);
+            if known.is_none() {
+                todo.push_back((number, key.clone(), question));
+            }
+            answers.push(known.map(|value| Answer { key, value }));
+        }
+        let workers = PARALLEL.min(todo.len());
+        let progress = Mutex::new(Progress {
+            todo,
+            answers,
+            calls: Vec::new(),
+            failures: Vec::new(),
+            used: self.used,
+            halted: self.halted,
+            over_budget: false,
+        });
+        let (provider, config, stop) = (self.provider, self.config, self.stop);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| work(&progress, provider, config, stop));
+            }
+        });
+        let done = progress.into_inner().expect("no worker panics");
+        self.used = done.used;
+        self.halted = done.halted;
+        self.over_budget |= done.over_budget;
+        self.calls.extend(done.calls);
+        self.failures.extend(done.failures);
+        done.answers
+    }
+}
+
+fn work(progress: &Mutex<Progress>, provider: &dyn Provider, config: &AiConfig, stop: &AtomicBool) {
+    loop {
+        let (number, key, question) = {
+            let mut progress = progress.lock().expect("no worker panics");
+            if progress.halted || stop.load(Ordering::Relaxed) || progress.todo.is_empty() {
+                return;
+            }
+            let limit = config.daily_token_limit;
+            if limit.is_some_and(|limit| progress.used >= limit) {
+                progress.over_budget = true;
+                return;
+            }
+            progress.todo.pop_front().expect("checked before")
+        };
+        let (call, answer) = ask(question, provider, config, stop);
+        let mut progress = progress.lock().expect("no worker panics");
+        progress.used += tokens(&call.usage);
+        progress.calls.push(call);
+        match answer {
+            Ok(value) => progress.answers[number] = Some(Answer { key, value }),
+            Err(failure) => {
+                progress.halted |= failure.is_general();
+                progress.failures.push(failure);
+            }
+        }
+    }
+}
+
+/// What counts for the daily limit. Text read from the cache costs almost
+/// nothing and is left out.
+pub fn tokens(usage: &Usage) -> u64 {
+    usage.input + usage.output + usage.cache_write
+}
+
+fn ask(
+    question: Question,
+    provider: &dyn Provider,
+    config: &AiConfig,
+    stop: &AtomicBool,
+) -> (Call, Result<Value, Failure>) {
+    let start = Instant::now();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let reply = provider.ask(
+        &Request {
+            system: &question.system,
+            prompt: &question.prompt,
+            schema: &question.schema,
+            model: &config.model,
+            timeout: Duration::from_secs(config.timeout_sec),
+        },
+        stop,
+    );
+    let error = reply.answer.as_ref().err();
+    let call = Call {
+        check: question.check,
+        system: question.system,
+        prompt: question.prompt,
+        response: secrets::redact(&reply.raw),
+        status: error.map_or("ok", Failure::name),
+        error: error.map(|error| secrets::redact(&error.message())),
+        usage: reply.usage,
+        started_ms: now.map_or(0, |time| {
+            i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
+        }),
+        duration: start.elapsed(),
+    };
+    (call, reply.answer)
+}

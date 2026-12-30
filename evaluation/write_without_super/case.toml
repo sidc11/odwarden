@@ -1,0 +1,14 @@
+about = "When the state does not change, the override returns without saving the other values."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "if 'state' not in vals"
+words = ["super", "lost", "not saved", "ignored", "dropped", "discard", "never"]
+serious = true
+near = 3
+
+[[also_true]]
+file = "library/models/library_book.py"
+code = "self.loan_ids.filtered("
+words = ["unbounded", "grow", "x2many", "domain", "filtered"]
+near = 3

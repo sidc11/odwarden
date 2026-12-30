@@ -83,6 +83,12 @@ pub fn update(name: &str, sources: impl FnOnce() -> Vec<Source>, repo: &Repo) ->
     Ok(found)
 }
 
+pub fn forget(name: &str) {
+    if let Some(file) = cache_file(name) {
+        let _ = fs::remove_file(file);
+    }
+}
+
 fn read_all(sources: Vec<Source>, repo: &Repo) -> Result<Vec<Entry>> {
     let ids: Vec<&str> = sources
         .iter()

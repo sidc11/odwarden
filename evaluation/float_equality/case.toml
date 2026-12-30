@@ -1,0 +1,7 @@
+about = "Amounts with rounding differences are never exactly equal, so paid loans stay unpaid."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "self.amount_paid == self.fee"
+words = ["float", "round", "equal", "exact", "more than", "overpa"]
+near = 3

@@ -1,0 +1,8 @@
+about = "One query per book in a compute that lists use for many books."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "search_count("
+words = ["loop", "per book", "each book", "batch", "_read_group"]
+serious = true
+near = 3

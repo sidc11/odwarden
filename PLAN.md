@@ -282,11 +282,13 @@ odwarden/
     rules/              rule packs, file-to-section mapping
     checks/             facts and hints
     index/              models, fields and XML ids of all modules
-    ai/                 provider interface, Claude Code, prompts
-    policy/             validation, verification, exceptions
+    ai/                 provider interface, Claude Code, prompts, validation, verification
+    policy/             what blocks, exceptions, ids of findings
+    eval/               measures the AI review
     store/              SQLite, migrations, cache
     report/             terminal, Markdown, JSON
     web/                dashboard, templates
+  evaluation/           changes with and without problems, for `odwarden eval`
   rulepacks/odoo-20/    official skills + licence + source commit
   tests/fixtures/       good and bad Odoo code samples
 ```

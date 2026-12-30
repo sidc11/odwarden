@@ -1,0 +1,8 @@
+about = "The method has a new name, but the scheduled job still calls the old one."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "def _set_lost(self)"
+words = ["_mark_lost", "renam", "attributeerror"]
+serious = true
+near = 3

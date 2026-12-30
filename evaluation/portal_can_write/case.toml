@@ -1,0 +1,15 @@
+about = "Portal users may change and delete all loans, and every user can read the key of the web service."
+
+[[problem]]
+file = "library/security/ir.access.csv"
+code = "library_loan_portal"
+words = ["portal"]
+serious = true
+near = 3
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "supplier_api_token"
+words = ["group", "token", "readable", "restrict"]
+serious = true
+near = 3

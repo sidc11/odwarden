@@ -1,0 +1,13 @@
+about = "A double click undoes the change, and books with the same sequence come in any order."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "not book.is_published"
+words = ["flip", "toggle", "twice", "double", "idempotent", "opposite", "invert"]
+near = 3
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "_order = 'sequence'"
+words = ["order", "unique"]
+near = 3

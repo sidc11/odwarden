@@ -1,0 +1,14 @@
+about = "env.ref can return None here, and the next line uses it."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "template.send_mail("
+words = ["none", "not found", "missing", "exist", "attributeerror"]
+serious = true
+near = 3
+
+[[also_true]]
+file = "library/models/library_loan.py"
+code = "template.send_mail("
+words = ["loop", "batch"]
+near = 3

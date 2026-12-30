@@ -110,6 +110,17 @@ impl Default for AiConfig {
 }
 
 impl AiConfig {
+    /// For `odwarden eval`, which does not use the settings of a project.
+    pub fn for_model(model: &str, timeout_sec: u64) -> Result<Self> {
+        let model = Model::try_from(model.to_owned()).map_err(anyhow::Error::msg)?;
+        Ok(AiOptions {
+            model: Some(model),
+            timeout_sec: NonZeroU64::new(timeout_sec),
+            ..AiOptions::default()
+        }
+        .into())
+    }
+
     /// The project decides, except that a user can always switch the AI off
     /// and lower the limit.
     fn combine(&self, user: AiOptions) -> Self {

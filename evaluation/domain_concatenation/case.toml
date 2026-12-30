@@ -1,0 +1,8 @@
+about = "The domain of the caller comes first and can start with '|', which switches the company condition off; sudo skips the access rules."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "search(domain + own"
+words = ["domain", "sudo"]
+serious = true
+near = 3

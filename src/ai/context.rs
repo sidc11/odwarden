@@ -145,10 +145,11 @@ pub fn find(
 fn changed_names(file: &File) -> Vec<Name> {
     let new = String::from_utf8_lossy(&file.content);
     let definitions = definitions(&new);
+    let numbers = LineNumbers::new(&new);
     let mut names: BTreeSet<Name> = definitions
         .iter()
         .filter(|found| {
-            let (first, last) = line_range(&new, found.range);
+            let (first, last) = numbers.of(found.range);
             (first..=last).any(|line| file.is_changed(line))
         })
         .map(|found| Name {
@@ -213,16 +214,31 @@ fn definitions(source: &str) -> Vec<Definition> {
     found
 }
 
-/// First and last line, counted from 1.
-fn line_range(source: &str, range: TextRange) -> (u32, u32) {
-    let line = |offset: usize| {
-        let breaks = source[..offset]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count();
-        u32::try_from(breaks + 1).unwrap_or(u32::MAX)
-    };
-    (line(range.start().to_usize()), line(range.end().to_usize()))
+/// Finds the number of a line without counting from the start every time.
+struct LineNumbers {
+    /// Where each line break is.
+    breaks: Vec<usize>,
+}
+
+impl LineNumbers {
+    fn new(source: &str) -> Self {
+        let bytes = source.bytes().enumerate();
+        Self {
+            breaks: bytes
+                .filter(|(_, byte)| *byte == b'\n')
+                .map(|(at, _)| at)
+                .collect(),
+        }
+    }
+
+    /// First and last line, counted from 1.
+    fn of(&self, range: TextRange) -> (u32, u32) {
+        let line = |offset: usize| {
+            let before = self.breaks.partition_point(|at| *at < offset);
+            u32::try_from(before + 1).unwrap_or(u32::MAX)
+        };
+        (line(range.start().to_usize()), line(range.end().to_usize()))
+    }
 }
 
 /// The same method of the same model in other files. First those of this
@@ -292,7 +308,7 @@ fn method_text(content: &[u8], name: &Name, path: &Path) -> Option<String> {
     let found = definitions(&source)
         .into_iter()
         .find(|found| found.model == name.model && found.name == name.name)?;
-    let (first, last) = line_range(&source, found.range);
+    let (first, last) = LineNumbers::new(&source).of(found.range);
     let mut text = format!(
         "\n`{}` of `{}` in {}:\n",
         name.name,

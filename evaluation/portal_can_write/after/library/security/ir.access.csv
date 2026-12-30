@@ -1,0 +1,8 @@
+id,name,model_id,group_id/id,operation,domain
+library_book_user,library.book: users read,library.book,library.group_library_user,r,
+library_book_manager,library.book: managers do everything,library.book,library.group_library_manager,crud,
+library_book_company,library.book: own companies,library.book,,crud,"[('company_id', 'in', company_ids)]"
+library_loan_user,library.loan: users manage loans,library.loan,library.group_library_user,cru,
+library_loan_manager,library.loan: managers do everything,library.loan,library.group_library_manager,crud,
+library_loan_company,library.loan: own companies,library.loan,,crud,"[('company_id', 'in', company_ids)]"
+library_loan_portal,library.loan: portal users,library.loan,base.group_portal,crud,

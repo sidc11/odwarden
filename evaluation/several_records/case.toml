@@ -1,0 +1,8 @@
+about = "The scheduled job finds several loans, and reading a field of several records is an error."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "if loans.state == 'open'"
+words = ["singleton", "multi", "several", "more than one", "ensure_one", "single record"]
+serious = true
+near = 3

@@ -38,7 +38,6 @@ pub struct Pack {
 pub struct Section {
     /// The rule id, such as `odoo-guidelines/orm/set-a-state-never-flip-it`.
     pub id: String,
-    pub title: String,
     pub text: String,
     /// The file and the heading, as in a web address.
     link: String,
@@ -166,7 +165,6 @@ fn split(path: &str, text: &str) -> Vec<Section> {
             let anchor = anchor(title);
             sections.push(Section {
                 id: format!("{prefix}/{anchor}"),
-                title: title.replace('`', ""),
                 text: String::new(),
                 link: format!("{path}#{anchor}"),
             });
@@ -246,7 +244,6 @@ mod tests {
         let sections = split("skills/a/guidelines/b.md", text);
         let ids: Vec<&str> = sections.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["a/b/one-x", "a/b/two"]);
-        assert_eq!(sections[0].title, "One x");
         assert!(sections[0].text.contains("## Why"));
     }
 }

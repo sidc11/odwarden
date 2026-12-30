@@ -1,0 +1,10 @@
+from odoo import http
+from odoo.http import request
+
+
+class LibraryController(http.Controller):
+
+    @http.route('/library/books', type='http', auth='user', methods=['GET'])
+    def books(self):
+        books = request.env['library.book'].search_fetch([('state', '=', 'available')], ['name'], limit=80)
+        return request.make_json_response([{'id': book.id, 'name': book.name} for book in books])

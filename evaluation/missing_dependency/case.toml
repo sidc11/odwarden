@@ -1,0 +1,14 @@
+about = "The stored total depends on the fee, but is not computed again when the fee changes."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "@api.depends('loan_ids')"
+words = ["depends", "recompute", "fee"]
+serious = true
+near = 5
+
+[[also_true]]
+file = "library/models/library_book.py"
+code = "sum(book.loan_ids"
+words = ["unbounded", "grow", "x2many", "_read_group"]
+near = 3

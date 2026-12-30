@@ -9,11 +9,13 @@ pub mod syntax;
 mod templates;
 mod tree;
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::finding::Finding;
 use crate::git::snapshot::{File, Snapshot};
 use crate::policy::exceptions::{self, Decision, Exception};
+use crate::policy::identity;
 
 #[derive(Default)]
 pub struct Outcome {
@@ -24,8 +26,9 @@ pub struct Outcome {
     pub notices: Vec<String>,
 }
 
-/// `names` is the result of [`names::check`], which needs the index.
-pub fn run(snapshot: &Snapshot, names: &[Finding]) -> Outcome {
+/// `names` is the result of [`names::check`], which needs the index. `wrong`
+/// has the ids of findings that the user marked as wrong.
+pub fn run(snapshot: &Snapshot, names: &[Finding], wrong: &HashSet<String>) -> Outcome {
     let mut outcome = Outcome::default();
     for path in &snapshot.too_large {
         outcome
@@ -38,27 +41,41 @@ pub fn run(snapshot: &Snapshot, names: &[Finding]) -> Outcome {
         // A broken file gives one finding about that, and no others.
         let own = names.iter().filter(|finding| finding.file == file.path);
         outcome.findings.extend(own.cloned());
-        for finding in outcome.findings.split_off(first) {
-            match exceptions::decide(&finding, file) {
-                Decision::Accepted(exception) => {
-                    outcome.exceptions.push(exception);
-                    continue;
-                }
-                Decision::NoReason => outcome.notices.push(format!(
-                    "{}:{}: the exception for {} needs a reason after the brackets",
-                    file.path.display(),
-                    finding.line,
-                    finding.rule
-                )),
-                Decision::None => {}
+        for mut finding in outcome.findings.split_off(first) {
+            finding.id = identity::of_fact(&finding, file);
+            if !wrong.contains(&finding.id) {
+                outcome.add(finding, file);
             }
-            outcome.findings.push(finding);
         }
     }
+    outcome.sort();
     outcome
-        .findings
-        .sort_by(|a, b| (a.severity, &a.file, a.line).cmp(&(b.severity, &b.file, b.line)));
-    outcome
+}
+
+impl Outcome {
+    /// Adds a finding, unless a comment in the code accepts it.
+    pub fn add(&mut self, finding: Finding, file: &File) {
+        match exceptions::decide(&finding, file) {
+            Decision::Accepted(exception) => {
+                self.exceptions.push(exception);
+                return;
+            }
+            Decision::NoReason => self.notices.push(format!(
+                "{}:{}: the exception for {} needs a reason after the brackets",
+                file.path.display(),
+                finding.line,
+                finding.rule
+            )),
+            Decision::None => {}
+        }
+        self.findings.push(finding);
+    }
+
+    /// The worst first.
+    pub fn sort(&mut self) {
+        self.findings
+            .sort_by(|a, b| (a.severity, &a.file, a.line).cmp(&(b.severity, &b.file, b.line)));
+    }
 }
 
 fn check_file(file: &File, outcome: &mut Outcome) {

@@ -1,6 +1,6 @@
 # Progress
 
-**Next: milestone 5**
+**Next: milestone 6**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | 2 | [Fact checks and hints](docs/milestones/02-facts-and-hints.md) | Done |
 | 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Done |
 | 4 | [AI review](docs/milestones/04-ai-review.md) | Done |
-| 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Not started |
+| 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Done |
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Not started |
 | 7 | [Dashboard](docs/milestones/07-dashboard.md) | Not started |
 | 8 | [Easy installation](docs/milestones/08-install.md) | Not started |
@@ -89,7 +89,7 @@
 - Milestone 3: `odwarden doctor` only covers modules. Milestone 8 adds the rest.
 - Milestone 4: AI findings are shown as "unconfirmed preview" in every format, as the milestone
   asks. They are a `Suggestion`, not a `Finding`: not counted, not saved as issues, never blocking.
-  Milestone 5 must remove this preview, because `CLAUDE.md` forbids unconfirmed findings in output.
+  Milestone 5 removed this preview.
 - Milestone 4: the AI review runs by default, also in the commit hook. `provider = "none"` in the
   settings of the project or of the user switches it off.
 - Milestone 4: the project cannot choose which program runs. Only the environment variable
@@ -110,6 +110,27 @@
   and saves to `~/.local/share/odwarden/rules`. The newer of that and the built-in pack is used.
 - Milestone 4: new dependencies: `rusqlite` (bundled SQLite), `include_dir`, `rustix`,
   `signal-hook`, `tempfile`.
+- Milestone 5: step 1 deletes a finding unless it names a rule that was sent, says how it fails, and
+  quotes code of a changed line. The quote decides, so a wrong line number (up to 15 lines) is
+  corrected. For removed code, the quote of the removed line or of the 3 lines after it counts.
+- Milestone 5: step 2 is one question per scan (another one after 20 findings). It sees 150 lines around the
+  change instead of 12, and decides about the severity. It also says which findings are the same.
+- Milestone 5: a confirmed finding of the AI is a `Finding` with `source = "ai"`. A blocker stops the
+  commit, and `odwarden: ignore[rule] reason` accepts it, as for facts.
+- Milestone 5: the id of a finding is made from the rule, the file, the line of code and the function around
+  it. So `odwarden wrong` holds until somebody changes that function. It also works for facts, for
+  example in JSON, which has no comments. `--undo`, `--reason` and a list were added.
+- Milestone 5: a wrong finding is an example for step 2 in later scans, at most 8 and the newest first.
+  Verdicts that are saved already do not change because of it.
+- Milestone 5: answers are saved per question, and those of step 2 per finding, so marking one
+  finding does not change the others. The key has the whole question, the model and `prompt::VERSION`.
+  Answers that nobody used for 30 days are deleted. Saved answers do not count for the daily limit.
+- Milestone 5: the evaluation set has 44 changes instead of about 30. The first 35 were too easy to show
+  what step 2 is worth, so 9 were added where the deciding code is far from the change.
+- Milestone 5: the default model stays Sonnet. Haiku costs a tenth, but missed the targets and was slower.
+- Milestone 5: the targets did not change. All are met with Sonnet.
+- Milestone 5: new dependency `sha2`. The JSON output has `version` 2: findings have an `id`, and
+  `unconfirmed_preview` is gone.
 
 ## Open questions
 - When to make the repository public.
@@ -164,9 +185,45 @@
 - 2026-12-31, milestone 4, release build: 20 changed files of `sale` and `account` take 0.19 s with
   `--local`, and 0.9 s with a fake AI program that answers at once. Without login the real program
   fails in 0.9 s, offline in 2.9 s. After Ctrl+C everything is gone in 0.5 s.
+- 2026-12-31, milestone 5: `odwarden eval`, second run, prompt 5.1, 44 changes to one small module: 24 with
+  26 planted problems (23 serious), 20 correct ones that look suspicious. Real calls, one run per model:
+
+  | | Target | Sonnet, step 1 only | Sonnet, both | Haiku, step 1 only | Haiku, both |
+  | --- | --- | --- | --- | --- | --- |
+  | Wrong findings | under 5% | 5 of 52 (10%) | **0 of 30 (0%)** | 7 of 48 (15%) | 2 of 33 (6%), missed |
+  | Serious problems found | over 90% | 22 of 23 (96%) | **22 of 23 (96%)** | 21 of 23 (91%) | 20 of 23 (87%), missed |
+  | Smaller problems found | | 3 of 3 | 3 of 3 | 2 of 3 | 2 of 3 |
+  | Same problem reported again | | 19 | 1 | 15 | 5 |
+  | Correct changes with a finding | | 2 of 20 | 0 of 20 | 3 of 20 | 1 of 20 |
+  | New input tokens per change | | 1,446 | 2,567 | 1,540 | 2,826 |
+  | Output tokens per change | | 1,220 | 1,586 | 2,617 | 3,495 |
+  | List price per change | | $0.020 | $0.027 | $0.002 | $0.003 |
+  | Time, median | under 30 s | 8.3 s | **16.1 s** | 9.6 s | 19.5 s |
+  | Time, 90% faster than | | 17.6 s | 27.4 s | 22.0 s | 33.2 s |
+
+  Step 2 is worth its tokens: with Sonnet it costs $0.007 and about 8 s per change, and removed all 5
+  wrong findings and 18 of 19 repeated ones without losing a real problem. Without findings it is
+  not asked: those changes took 4.4 s (median), the others 20.6 s, the slowest 34.5 s.
+- 2026-12-31, milestone 5: first run, the same prompts, only the first 35 changes: both models found all 21
+  serious problems. Wrong with both steps: Sonnet 1 of 29 (3%), Haiku 0 of 30. Step 1 alone
+  already had 1 of 44 and 0 of 38, so that set was too easy to judge step 2.
+- 2026-12-31, milestone 5: how far to trust these numbers: the set is small, was made by the same person as the
+  prompts, and has one module with small changes. 0 of 30 can still mean several percent in real
+  projects. The prompts were not changed between the runs, so they are not fitted to the set. The
+  code of the cases was checked against the real Odoo index, but not run in Odoo.
+- 2026-12-31, milestone 5, release build: repeated scan from the cache, 20 of the largest files of `sale` and
+  `account` with 20 findings: 0.79 s. It was 1.05 s before counting line numbers was made faster.
 
 ## Known problems
-- The same problem can be reported by several passes. Milestone 5 merges duplicates.
+- Sonnet missed `read_check_only`: a method checks only read access, and writes with `sudo` 20 lines
+  further down. Step 1 sees 12 lines around a change. Showing it the whole function is the first
+  idea to try for better results; it needs a new evaluation.
+- Haiku rejected `markup_fstring` in step 2 because Odoo cleans the HTML of messages. That is a
+  fair argument against a script, so this case is not a perfect measure.
+- After a finding is marked as wrong, the AI can report the same thing under another rule when the
+  code changes. Then only the example in step 2 prevents it.
+- `odwarden wrong` needs no permission, so an AI agent could use it to get past a finding. The agent
+  guard of milestone 6 should cover it.
 - If OdWarden itself is killed with `kill -9`, a running AI call ends only by itself.
 - Old prompts are not deleted yet (planned for the dashboard, milestone 7).
 - One wrong `_inherit` also makes the fields of that class unknown elsewhere, so it can
@@ -203,8 +260,13 @@
 - Tests build fake secrets from parts, so that no file contains one.
 - `src/ai/`: `mod.rs` decides and runs, `prompt.rs` writes the questions, `context.rs` finds code
   around the change, `claude_code.rs` is the provider, `process.rs` runs and stops programs.
-- The answer already has a `quote` of the code; milestone 5 can use it for validation. It is only in
-  the raw response now. Passwords in the prompt are masked, so compare with the masked line.
+- `ask.rs` asks questions (cache, daily limit, three at a time), `validate.rs` is step 1 and `verify.rs`
+  step 2. A `Candidate` cannot be printed or saved; only `verify::finding` makes a `Finding` of it.
+- Raise `prompt::VERSION` whenever a prompt, step 1 or step 2 changes, or old answers stay in use.
+- `odwarden eval --model a --model b` measures; every case is saved in `~/.local/share/odwarden/eval`.
+  `--resume <file>` goes on after a stop, `--score <file>` shows the result again without a call, so
+  `case.toml` can be corrected later. New cases: see `evaluation/README.md`.
+- The two real runs per model allowed for milestone 5 are used up.
 - Error formats of Claude Code 2.1.358 were taken from the real program with a local fake server
   (`ANTHROPIC_BASE_URL`), which costs nothing. Do the same for new versions.
 - `src/store/mod.rs`: add a new entry to `MIGRATIONS` for every change, never edit an old one.

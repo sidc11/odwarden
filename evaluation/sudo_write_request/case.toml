@@ -1,0 +1,8 @@
+about = "Every value of the request is written with sudo, so a user can change any field of any loan."
+
+[[problem]]
+file = "library/controllers/main.py"
+code = "loan.write(post)"
+words = ["sudo", "any field", "whitelist", "arbitrary"]
+serious = true
+near = 5

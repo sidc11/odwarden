@@ -5,9 +5,9 @@ use std::fmt::Write;
 
 use serde::Serialize;
 
-use crate::ai::{Review, Status, Suggestion};
+use crate::ai::{Review, Status};
 use crate::checks::secrets::redact;
-use crate::finding::{Finding, Severity};
+use crate::finding::{Finding, Severity, Source};
 use crate::policy::exceptions::Exception;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -48,14 +48,21 @@ impl Report {
         for finding in &self.findings {
             let _ = write!(
                 out,
-                "\n{:<8} {}:{}   {}\n  {}\n  Fix: {}\n",
-                severity(finding),
+                "\n{:<8} {}:{}   {}   [{}]\n  {}\n",
+                finding.severity.name().to_uppercase(),
                 file_name(finding),
                 finding.line,
                 finding.rule,
+                finding.id,
                 printable(&finding.message),
-                finding.fix,
             );
+            if let Some(failure) = &finding.failure {
+                let _ = writeln!(out, "  When: {}", printable(failure));
+            }
+            let _ = writeln!(out, "  Fix: {}", printable(&finding.fix));
+            if let Some(url) = &finding.rule_url {
+                let _ = writeln!(out, "  Rule: {url}");
+            }
         }
         for exception in &self.exceptions {
             let _ = write!(out, "\nIgnored: {}\n", describe(exception));
@@ -63,25 +70,9 @@ impl Report {
         for notice in self.notes() {
             let _ = write!(out, "\nNote: {}\n", printable(&notice));
         }
-        let preview = &self.ai.unconfirmed_preview;
-        if !preview.is_empty() {
-            let _ = write!(
-                out,
-                "\nUNCONFIRMED PREVIEW ({}): {PREVIEW}\n",
-                preview.len()
-            );
-        }
-        for suggestion in preview {
-            let _ = write!(
-                out,
-                "\n  {}   {}\n    {}\n    When: {}\n    Fix: {}\n    Rule: {}\n",
-                place(suggestion),
-                suggestion.rule,
-                printable(&suggestion.problem),
-                printable(&suggestion.failure),
-                printable(&suggestion.fix),
-                suggestion.rule_url,
-            );
+        // Facts are proven; the AI can still be wrong.
+        if self.findings.iter().any(|f| f.source == Source::Ai) {
+            out.push_str("\nIs a finding wrong? `odwarden wrong <id>` removes it for good.\n");
         }
         out
     }
@@ -91,14 +82,21 @@ impl Report {
         for finding in &self.findings {
             let _ = write!(
                 out,
-                "\n- [ ] **{}** `{}:{}` ({})\n  - Problem: {}\n  - Fix: {}\n",
-                severity(finding),
+                "\n- [ ] **{}** `{}:{}` ({}, id {})\n  - Problem: {}\n",
+                finding.severity.name().to_uppercase(),
                 file_name(finding).replace('`', "'"),
                 finding.line,
-                finding.rule,
+                match &finding.rule_url {
+                    Some(url) => format!("[{}]({url})", finding.rule),
+                    None => finding.rule.clone(),
+                },
+                finding.id,
                 printable(&finding.message),
-                finding.fix,
             );
+            if let Some(failure) = &finding.failure {
+                let _ = writeln!(out, "  - When: {}", printable(failure));
+            }
+            let _ = writeln!(out, "  - Fix: {}", printable(&finding.fix));
         }
         if !self.exceptions.is_empty() {
             out.push_str("\n## Ignored\n\n");
@@ -112,21 +110,6 @@ impl Report {
             for notice in notes {
                 let _ = writeln!(out, "- {}", printable(&notice));
             }
-        }
-        if !self.ai.unconfirmed_preview.is_empty() {
-            let _ = write!(out, "\n## Unconfirmed preview\n\n{PREVIEW}\n");
-        }
-        for suggestion in &self.ai.unconfirmed_preview {
-            let _ = write!(
-                out,
-                "\n- `{}` ([{}]({}))\n  - Problem: {}\n  - When: {}\n  - Fix: {}\n",
-                place(suggestion).replace('`', "'"),
-                suggestion.rule_title,
-                suggestion.rule_url,
-                printable(&suggestion.problem),
-                printable(&suggestion.failure),
-                printable(&suggestion.fix),
-            );
         }
         out
     }
@@ -175,14 +158,6 @@ impl Report {
     }
 }
 
-const PREVIEW: &str = "ideas of the AI that nothing has confirmed. They can be wrong, do not \
-    block and are not saved as problems.";
-
-fn place(suggestion: &Suggestion) -> String {
-    let file = printable(&suggestion.file.to_string_lossy());
-    format!("{file}:{}", suggestion.line)
-}
-
 fn describe(exception: &Exception) -> String {
     printable(&format!(
         "{}:{} {} ({})",
@@ -191,13 +166,6 @@ fn describe(exception: &Exception) -> String {
         exception.rule,
         exception.reason
     ))
-}
-
-fn severity(finding: &Finding) -> &'static str {
-    match finding.severity {
-        Severity::Blocker => "BLOCKER",
-        Severity::Warning => "WARNING",
-    }
 }
 
 fn count(number: usize, name: &str) -> String {
@@ -224,7 +192,7 @@ mod tests {
 
     fn report(file: &str) -> Report {
         Report {
-            version: 1,
+            version: 2,
             scope: "staged",
             blocked: true,
             files_checked: 2,
@@ -246,7 +214,10 @@ mod tests {
     fn text_shows_place_problem_and_fix() {
         let text = report("a b.py").render(Format::Text);
         assert!(text.starts_with("OdWarden: commit blocked (1 blocker, 2 files checked)\n"));
-        assert!(text.contains("BLOCKER  a b.py:12   syntax/python\n  Broken.\n  Fix: Repair it."));
+        assert!(
+            text.contains("BLOCKER  a b.py:12   syntax/python   []\n  Broken.\n  Fix: Repair it.")
+        );
+        assert!(!text.contains("odwarden wrong"));
         assert!(text.contains("Note: b.xml"));
     }
 
@@ -267,29 +238,32 @@ mod tests {
     }
 
     #[test]
-    fn unconfirmed_ideas_are_labelled_and_not_counted() {
+    fn a_confirmed_finding_shows_when_it_fails_and_its_rule() {
         let mut report = report("a.py");
-        report.findings.clear();
-        report.blocked = false;
-        report.ai.unconfirmed_preview.push(Suggestion {
+        report.findings = vec![Finding {
+            id: "0a1b2c3d".into(),
             rule: "odoo-security/dont-over-sudo".into(),
-            rule_title: "Don't over-sudo".into(),
-            rule_url: "https://example.com".into(),
-            severity: Severity::Blocker,
-            file: "a.py".into(),
-            line: 3,
-            problem: "Bad\u{1b}[2J".into(),
-            failure: "Always".into(),
-            fix: "Remove".into(),
-        });
+            rule_url: Some("https://example.com".into()),
+            severity: Severity::Warning,
+            message: "Bad\u{1b}[2J".into(),
+            failure: Some("Always".into()),
+            source: Source::Ai,
+            code: Some("secret code".into()),
+            ..report.findings.remove(0)
+        }];
         let text = report.render(Format::Text);
-        assert!(text.starts_with("OdWarden: passed (2 files checked)\n"));
-        assert!(text.contains("UNCONFIRMED PREVIEW (1)") && !text.contains('\u{1b}'));
-        assert!(!text.contains("BLOCKER"));
-        assert!(report.render(Format::Md).contains("## Unconfirmed preview"));
+        assert!(text.contains("(1 warning, 2 files checked)"));
+        assert!(text.contains(
+            "WARNING  a.py:12   odoo-security/dont-over-sudo   [0a1b2c3d]\n  Bad\u{fffd}[2J\n  \
+             When: Always\n  Fix: Repair it.\n  Rule: https://example.com\n"
+        ));
+        assert!(text.contains("odwarden wrong <id>"));
+        let markdown = report.render(Format::Md);
+        assert!(markdown.contains("([odoo-security/dont-over-sudo](https://example.com), id 0a1b"));
         let json: serde_json::Value = serde_json::from_str(&report.render(Format::Json)).unwrap();
-        assert!(json["findings"].as_array().unwrap().is_empty());
-        assert_eq!(json["ai"]["unconfirmed_preview"][0]["line"], 3);
+        assert_eq!(json["findings"][0]["source"], "ai");
+        assert_eq!(json["findings"][0]["failure"], "Always");
+        assert!(json["findings"][0].get("code").is_none());
     }
 
     #[test]

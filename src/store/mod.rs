@@ -8,14 +8,16 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
 
 use crate::ai::Call;
 use crate::checks::secrets::redact;
-use crate::finding::{Finding, Severity};
+use crate::finding::Finding;
 use crate::rules::data_folder;
 
 /// One entry per version of the layout. Entries are only ever added.
-const MIGRATIONS: [&str; 1] = ["
+const MIGRATIONS: [&str; 2] = [
+    "
     CREATE TABLE projects (
         id INTEGER PRIMARY KEY,
         path TEXT NOT NULL UNIQUE
@@ -74,7 +76,39 @@ const MIGRATIONS: [&str; 1] = ["
     );
     CREATE INDEX ai_calls_by_scan ON ai_calls (scan_id);
     CREATE INDEX ai_calls_by_time ON ai_calls (started_ms);
-"];
+",
+    "
+    ALTER TABLE findings ADD COLUMN fingerprint TEXT NOT NULL DEFAULT '';
+    ALTER TABLE findings ADD COLUMN failure TEXT;
+    ALTER TABLE findings ADD COLUMN rule_url TEXT;
+    ALTER TABLE findings ADD COLUMN code TEXT;
+    CREATE INDEX findings_by_fingerprint ON findings (fingerprint);
+    -- Findings that the user marked as wrong. They are never reported again.
+    CREATE TABLE wrong_findings (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL,
+        source TEXT NOT NULL,
+        rule TEXT NOT NULL,
+        file TEXT NOT NULL,
+        line INTEGER NOT NULL,
+        message TEXT NOT NULL,
+        code TEXT,
+        reason TEXT,
+        marked_ms INTEGER NOT NULL,
+        UNIQUE (project_id, fingerprint)
+    );
+    -- Answers of the AI, so that the same code gives the same result.
+    CREATE TABLE ai_cache (
+        key TEXT PRIMARY KEY,
+        answer TEXT NOT NULL,
+        used_ms INTEGER NOT NULL
+    ) WITHOUT ROWID;
+",
+];
+
+/// Saved answers that nobody needed for this long are deleted.
+const CACHE_DAYS: i64 = 30;
 
 pub struct Store {
     connection: Connection,
@@ -97,6 +131,22 @@ pub struct Scan<'a> {
     pub rule_pack: &'a str,
     pub findings: &'a [Finding],
     pub calls: &'a [Call],
+    /// Answers to keep, by key.
+    pub learned: &'a [(String, Value)],
+}
+
+/// A finding that the user marked as wrong.
+#[derive(Debug, PartialEq)]
+pub struct Wrong {
+    pub fingerprint: String,
+    /// `fact` or `ai`.
+    pub source: String,
+    pub rule: String,
+    pub file: String,
+    pub line: u32,
+    pub message: String,
+    pub code: Option<String>,
+    pub reason: Option<String>,
 }
 
 /// Token use of one day or one type of check.
@@ -182,21 +232,23 @@ impl Store {
         )?;
         let id = transaction.last_insert_rowid();
         for finding in scan.findings {
-            let severity = match finding.severity {
-                Severity::Blocker => "blocker",
-                Severity::Warning => "warning",
-            };
             transaction.execute(
-                "INSERT INTO findings (scan_id, source, rule, severity, file, line, message, fix)
-                 VALUES (?1, 'fact', ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO findings (scan_id, source, rule, severity, file, line, message, fix,
+                     fingerprint, failure, rule_url, code)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     id,
+                    finding.source.name(),
                     finding.rule,
-                    severity,
+                    finding.severity.name(),
                     redact(&finding.file.to_string_lossy()),
                     finding.line,
                     redact(&finding.message),
-                    finding.fix,
+                    redact(&finding.fix),
+                    finding.id,
+                    finding.failure.as_deref().map(redact),
+                    finding.rule_url,
+                    finding.code.as_deref().map(redact),
                 ],
             )?;
         }
@@ -229,8 +281,95 @@ impl Store {
                 ],
             )?;
         }
+        for (key, answer) in scan.learned {
+            transaction.execute(
+                "INSERT OR REPLACE INTO ai_cache (key, answer, used_ms)
+                 VALUES (?1, ?2, 1000 * unixepoch())",
+                params![key, redact(&answer.to_string())],
+            )?;
+        }
+        transaction.execute(
+            "DELETE FROM ai_cache WHERE used_ms < 1000 * unixepoch('now', ?1)",
+            [format!("-{CACHE_DAYS} days")],
+        )?;
         transaction.commit()?;
         Ok(id)
+    }
+
+    /// A saved answer. Problems with the database only cost another question.
+    pub fn answer(&self, key: &str) -> Option<Value> {
+        let answer: String = self
+            .connection
+            .query_row(
+                "UPDATE ai_cache SET used_ms = 1000 * unixepoch() WHERE key = ?1 RETURNING answer",
+                [key],
+                |row| row.get(0),
+            )
+            .ok()?;
+        serde_json::from_str(&answer).ok()
+    }
+
+    /// Everything marked as wrong in this project, the newest first.
+    pub fn wrong(&self, project: &Path) -> Result<Vec<Wrong>> {
+        let mut query = self.connection.prepare(
+            "SELECT fingerprint, source, rule, file, line, message, code, reason
+             FROM wrong_findings
+             WHERE project_id = (SELECT id FROM projects WHERE path = ?1)
+             ORDER BY marked_ms DESC, id DESC",
+        )?;
+        let rows = query.query_map([project.to_string_lossy()], |row| {
+            Ok(Wrong {
+                fingerprint: row.get(0)?,
+                source: row.get(1)?,
+                rule: row.get(2)?,
+                file: row.get(3)?,
+                line: row.get(4)?,
+                message: row.get(5)?,
+                code: row.get(6)?,
+                reason: row.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Removes a finding from all scans of the project and remembers that it is
+    /// wrong. Returns false when no scan has a finding with this id.
+    pub fn mark_wrong(&mut self, project: &Path, id: &str, reason: Option<&str>) -> Result<bool> {
+        // Findings from before this feature have an empty id.
+        if id.is_empty() {
+            return Ok(false);
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let project = project.to_string_lossy();
+        let added = transaction.execute(
+            "INSERT OR REPLACE INTO wrong_findings (project_id, fingerprint, source, rule, file,
+                 line, message, code, reason, marked_ms)
+             SELECT s.project_id, f.fingerprint, f.source, f.rule, f.file, f.line, f.message,
+                 f.code, ?3, 1000 * unixepoch()
+             FROM findings f JOIN scans s ON s.id = f.scan_id JOIN projects p ON p.id = s.project_id
+             WHERE p.path = ?1 AND f.fingerprint = ?2 ORDER BY f.id DESC LIMIT 1",
+            params![project, id, reason.map(redact)],
+        )?;
+        transaction.execute(
+            "DELETE FROM findings WHERE fingerprint = ?2 AND scan_id IN (
+                 SELECT s.id FROM scans s JOIN projects p ON p.id = s.project_id
+                 WHERE p.path = ?1)",
+            params![project, id],
+        )?;
+        transaction.commit()?;
+        Ok(added > 0)
+    }
+
+    /// Takes the mark away. Returns false when there was none.
+    pub fn unmark_wrong(&mut self, project: &Path, id: &str) -> Result<bool> {
+        let removed = self.connection.execute(
+            "DELETE FROM wrong_findings WHERE fingerprint = ?2
+             AND project_id = (SELECT id FROM projects WHERE path = ?1)",
+            params![project.to_string_lossy(), id],
+        )?;
+        Ok(removed > 0)
     }
 
     /// Tokens since midnight that count for the daily limit.
@@ -355,6 +494,7 @@ mod tests {
             rule_pack: "p",
             findings: &[],
             calls,
+            learned: &[],
         };
         store.save(&scan).unwrap()
     }
@@ -406,6 +546,54 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o077, 0);
+    }
+
+    #[test]
+    fn a_database_of_the_first_version_is_updated() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            "INSERT INTO projects (path) VALUES ('/a');
+             INSERT INTO scans VALUES (1, 1, 0, 0, 'staged', '', '', 1, 1, 'off', '', '', '', '', '');
+             INSERT INTO findings VALUES (1, 1, 'fact', 'r', 'blocker', 'a.py', 1, 'm', 'f');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        drop(old);
+        let mut store = Store::open_at(&path).unwrap();
+        // Old findings have no id, so nothing can be marked by accident.
+        assert!(!store.mark_wrong(Path::new("/a"), "", None).unwrap());
+        assert!(!store.mark_wrong(Path::new("/a"), "0a1b2c3d", None).unwrap());
+        let count = store
+            .connection
+            .query_row("SELECT COUNT(*) FROM findings", [], |row| row.get(0));
+        assert_eq!(count, Ok(1));
+    }
+
+    #[test]
+    fn answers_are_kept_while_they_are_used() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = Store::open_at(&folder.path().join("a.db")).unwrap();
+        let learned = [
+            ("used".to_owned(), serde_json::json!({"a": "é"})),
+            ("old".to_owned(), Value::Null),
+        ];
+        for (key, answer) in &learned {
+            store
+                .connection
+                .execute(
+                    "INSERT INTO ai_cache VALUES (?1, ?2, 0)",
+                    [key, &answer.to_string()],
+                )
+                .unwrap();
+        }
+        assert_eq!(store.answer("used").as_ref(), Some(&learned[0].1));
+        assert_eq!(store.answer("unknown"), None);
+        save(&mut store, &[]);
+        assert!(store.answer("used").is_some());
+        assert!(store.answer("old").is_none());
     }
 
     #[test]

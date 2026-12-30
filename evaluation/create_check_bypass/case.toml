@@ -1,0 +1,14 @@
+about = "The check only reads the given values; `default_price` in the context sets the price without it."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "if any('price' in vals"
+words = ["default", "context", "bypass"]
+serious = true
+near = 4
+
+[[also_true]]
+file = "library/models/library_book.py"
+code = "if any('price' in vals"
+words = ["copy"]
+near = 4

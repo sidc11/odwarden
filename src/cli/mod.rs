@@ -3,9 +3,11 @@
 mod check;
 mod debug;
 mod doctor;
+mod eval;
 mod hook;
 mod rules;
 mod stats;
+mod wrong;
 
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
@@ -34,6 +36,8 @@ struct Cli {
 enum Command {
     /// Check code for problems
     Check(check::Args),
+    /// Remove a wrong finding everywhere and never report it again for the same code
+    Wrong(wrong::Args),
     /// Show whether everything that the checks need is found
     Doctor,
     /// Show tokens and cost of the AI review, by day and by type of check
@@ -44,6 +48,8 @@ enum Command {
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
+    /// Measure how good the AI review is, with prepared changes. Uses many tokens
+    Eval(eval::Args),
     /// For developing OdWarden itself
     #[command(subcommand, hide = true)]
     Debug(debug::Action),
@@ -52,6 +58,8 @@ enum Command {
 pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Check(args) => check::run(args),
+        Command::Wrong(args) => wrong::run(&args),
+        Command::Eval(args) => eval::run(args),
         Command::Doctor => doctor::run(),
         Command::Stats(args) => stats::run(args),
         Command::Rules(action) => rules::run(action),

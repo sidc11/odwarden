@@ -1,0 +1,8 @@
+about = "The name of a book is put into the page as HTML."
+
+[[problem]]
+file = "library/static/src/loan_utils.js"
+code = "innerHTML"
+words = ["xss", "escap", "innerhtml", "script"]
+serious = true
+near = 3

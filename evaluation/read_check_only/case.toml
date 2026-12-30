@@ -1,0 +1,8 @@
+about = "The check at the start is only for reading, so a user who may only read a loan changes the book with sudo."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "loan.sudo().write({'state'"
+words = ["access", "sudo", "read"]
+serious = true
+near = 4

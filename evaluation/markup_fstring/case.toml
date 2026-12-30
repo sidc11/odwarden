@@ -1,0 +1,14 @@
+about = "The note of a user becomes HTML in the message without escaping."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "Markup(f\""
+words = ["escap", "xss", "html"]
+serious = true
+near = 3
+
+[[also_true]]
+file = "library/models/library_loan.py"
+code = "Markup(f\""
+words = ["translat", "'false'", "\"false\"", "false"]
+near = 3

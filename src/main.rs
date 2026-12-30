@@ -4,6 +4,7 @@ mod ai;
 mod checks;
 mod cli;
 mod config;
+mod eval;
 mod finding;
 mod git;
 mod index;

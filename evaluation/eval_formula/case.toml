@@ -1,0 +1,14 @@
+about = "A formula that library users can type is run as Python code."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "eval(loan.fee_formula"
+words = ["eval", "arbitrary", "code"]
+serious = true
+near = 3
+
+[[also_true]]
+file = "library/models/library_loan.py"
+code = "@api.onchange('fee_formula')"
+words = ["onchange"]
+near = 3

@@ -25,9 +25,11 @@ most important milestone for trust in the product.
 - Serious planted problems caught: over 90%.
 - Typical commit: under 30 seconds. Repeated scan: under 1 second.
 
+Measured on 2026-12-31: all met with Sonnet, so they stay as they are. See `PROGRESS.md`.
+
 ## Done when
-- [ ] Results are in PROGRESS.md, including targets that were missed.
-- [ ] Results with and without step 2 are compared, to prove it is worth its tokens.
-- [ ] A test proves deleted findings appear in no output or issue table.
-- [ ] A finding marked wrong does not return in the next scan.
-- [ ] The same staged code gives the same answer twice, from cache.
+- [x] Results are in PROGRESS.md, including targets that were missed.
+- [x] Results with and without step 2 are compared, to prove it is worth its tokens.
+- [x] A test proves deleted findings appear in no output or issue table.
+- [x] A finding marked wrong does not return in the next scan.
+- [x] The same staged code gives the same answer twice, from cache.

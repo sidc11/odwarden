@@ -127,7 +127,7 @@ impl Index {
             let inside = folder.strip_prefix(&repo.root);
             !inside.is_ok_and(|path| index.own.keys().any(|own| own.starts_with(path)))
         });
-        let name = format!("{kind}:{}", repo.root.display());
+        let name = saved_name(kind, repo);
         let found = std::thread::scope(|scope| {
             let read = |folder: &PathBuf| {
                 store::update(&folder.to_string_lossy(), || store::on_disk(folder), repo)
@@ -149,6 +149,13 @@ impl Index {
             index.add(part?);
         }
         Ok(index)
+    }
+
+    /// Deletes what was saved about a temporary repository.
+    pub fn forget(repo: &Repo) {
+        for kind in ["git", "disk"] {
+            store::forget(&saved_name(kind, repo));
+        }
     }
 
     /// The modules of this repository.
@@ -176,6 +183,10 @@ impl Index {
         self.modules.get(name)?;
         Some((name, path.strip_prefix(folder).ok()?.to_str()?))
     }
+}
+
+fn saved_name(kind: &str, repo: &Repo) -> String {
+    format!("{kind}:{}", repo.root.display())
 }
 
 /// The modules of the repository and their files, in the version under review.

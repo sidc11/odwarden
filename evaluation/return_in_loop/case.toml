@@ -1,0 +1,8 @@
+about = "The guard leaves the whole method at the first returned loan, so the loans after it stay open."
+
+[[problem]]
+file = "library/models/library_loan.py"
+code = "if loan.state == 'returned'"
+words = ["loop", "remaining", "rest", "other loans", "continue", "following", "skip", "first"]
+serious = true
+near = 3

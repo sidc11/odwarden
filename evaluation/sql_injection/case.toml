@@ -1,0 +1,14 @@
+about = "The search text of any user goes directly into the query."
+
+[[problem]]
+file = "library/models/library_book.py"
+code = "ILIKE"
+words = ["sql", "inject"]
+serious = true
+near = 3
+
+[[also_true]]
+file = "library/models/library_book.py"
+code = "ILIKE"
+words = ["access", "orm", "flush", "rule", "raw"]
+near = 3

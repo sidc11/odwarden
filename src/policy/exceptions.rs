@@ -13,7 +13,7 @@ use crate::git::snapshot::{File, lines};
 
 #[derive(Debug, Serialize)]
 pub struct Exception {
-    pub rule: &'static str,
+    pub rule: String,
     #[serde(serialize_with = "path_as_text")]
     pub file: PathBuf,
     pub line: u32,
@@ -57,7 +57,7 @@ pub fn decide(finding: &Finding, file: &File) -> Decision {
         }
         if found[2].chars().any(char::is_alphanumeric) {
             return Decision::Accepted(Exception {
-                rule: finding.rule,
+                rule: finding.rule.clone(),
                 file: finding.file.clone(),
                 line: finding.line,
                 reason: found[2].to_owned(),
