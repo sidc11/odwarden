@@ -1,7 +1,5 @@
 # Milestone 5: Confirmed findings only
 
-**Needs you first:** the evaluation uses a noticeable amount of your AI quota.
-
 **Needs:** 4. **Result:** only confirmed problems reach the user. This is the
 most important milestone for trust in the product.
 

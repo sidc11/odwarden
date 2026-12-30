@@ -1,7 +1,5 @@
 # Milestone 8: Easy installation
 
-**Needs you first:** approve publishing and making the repository public.
-
 **Needs:** 7. **Result:** a new user is ready in
 a few minutes.
 
@@ -12,12 +10,17 @@ a few minutes.
   path and rule pack. Give the exact fix for each problem.
 - `odwarden watch`: start the review after staging. Wait until changes stop,
   cancel outdated reviews, respect the token budget. Off by default.
-- PyPI packages for Linux, macOS and Windows; GitHub release files.
+- Release workflow for PyPI packages (Linux, macOS, Windows) and GitHub release
+  files, started by hand only. Build and test the Linux package locally.
 - `odwarden uninstall`: remove hooks and agent files, keep user changes.
 - README with a short demo, privacy page, licence notices.
 
 ## Done when
-- [ ] Clean install works on Linux, and on macOS and Windows through CI.
+- [ ] The locally built Linux package installs and works in a clean environment.
 - [ ] `init` twice changes nothing the second time.
 - [ ] With `watch`, a commit after a finished review takes under 1 second.
-- [ ] Publishing happens only after the user approves it.
+
+## Owner steps
+- [ ] Decide to make the repository public (free macOS and Windows CI).
+- [ ] Run the release workflow for macOS and Windows and check the results.
+- [ ] Set up PyPI publishing and publish the first version.

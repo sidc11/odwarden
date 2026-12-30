@@ -1,7 +1,5 @@
 # Milestone 9: CI and deep checks
 
-**Needs you first:** a test repository and an API key for CI.
-
 **Needs:** 8. **Result:** rules cannot be skipped, and code can be tested in Odoo.
 
 ## Build
@@ -17,9 +15,15 @@
 - Optional `odoo-stable-policy` checks.
 
 ## Done when
-- [ ] A test pull request with a blocker cannot be merged.
-- [ ] `--no-verify` locally is still caught in CI.
+- [ ] `check --base` fails for a branch with a blocker, including a commit made
+      with `--no-verify`, using the same commands as the CI example.
+- [ ] The Claude API provider passes its tests against a fake server.
 - [ ] `try` finds a broken view that text checks miss, and cleans up.
+
+## Owner steps
+- [ ] Add an API key as a CI secret and try the provider with real calls.
+- [ ] Make the check required on GitHub and confirm that a pull request with a
+      blocker cannot be merged.
 
 ## Later
 Odoo 19 rule pack, Codex provider, editor extension, team dashboard, licences.

@@ -16,6 +16,8 @@ error or merge markers. Usable from day one, no AI.
 - `odwarden hook install|uninstall|status`. Keep existing hooks and support
   `core.hooksPath`.
 - `odwarden.toml` loading with defaults.
+- GitHub Actions: fmt, clippy and tests on Linux only, for pull requests and
+  main. Cancel outdated runs. (Private repositories have limited free minutes.)
 
 ## Test
 Partly staged file, new/renamed/deleted/binary file, first commit in an empty

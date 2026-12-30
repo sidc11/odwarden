@@ -311,10 +311,10 @@ Do not sell before the wrong-finding rate from milestone 5 is acceptable: a guar
 that blocks good code gets uninstalled.
 
 ### Running milestones automatically
-`scripts/run-milestones.sh` (kept on the developer's computer) starts a fresh
-session for each milestone, runs the tests itself, and commits only if they pass.
-Work stays on the branch `auto/milestones` until it is reviewed. It stops before
-milestones marked "Needs you first" (5, 8 and 9).
+An autopilot script, kept on the developer's computer, works like the OdHive one:
+for each milestone it opens a pull request, runs the checks, merges when they
+pass and goes on. It waits out usage limits. Publishing, repository visibility,
+API keys and other "Owner steps" are always left to the owner.
 
 ### Brand and web design
 - Logo: same family as OdHive and OdPulse, a hexagon "O" with a shield inside.
