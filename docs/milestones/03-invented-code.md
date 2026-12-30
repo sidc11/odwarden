@@ -24,8 +24,8 @@ AI-written Odoo code often has these mistakes, and this check uses no tokens.
   report nothing. `odwarden doctor` says which modules are missing.
 
 ## Done when
-- [ ] Each check has positive and negative test samples.
-- [ ] Official Odoo 20 modules give zero findings, or every finding is a
+- [x] Each check has positive and negative test samples.
+- [x] Official Odoo 20 modules give zero findings, or every finding is a
       proven real mistake.
-- [ ] First index time and update time are measured and in PROGRESS.md.
-- [ ] A missing Enterprise module gives hints only, nothing reported.
+- [x] First index time and update time are measured and in PROGRESS.md.
+- [x] A missing Enterprise module gives hints only, nothing reported.

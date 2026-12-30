@@ -75,7 +75,8 @@ impl TestRepo {
             .current_dir(folder)
             .env_remove("ODWARDEN_HOOK")
             .env("HOME", self.temp.path())
-            .env("XDG_CONFIG_HOME", self.temp.path())
+            .env("XDG_CONFIG_HOME", self.temp.path().join(".config"))
+            .env("XDG_CACHE_HOME", self.temp.path().join(".cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1");
         command
     }

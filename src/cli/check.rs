@@ -3,14 +3,14 @@ use std::time::Instant;
 
 use anyhow::Result;
 
-use crate::checks;
+use crate::checks::{self, names};
 use crate::config::Config;
 use crate::git::Repo;
 use crate::git::snapshot::{Scope, Snapshot};
 use crate::policy;
 use crate::report::{Format, Report};
 
-use super::{ScopeArgs, print, with_large_stack};
+use super::{ScopeArgs, load_index, print, with_large_stack};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -27,8 +27,18 @@ pub fn run(args: Args) -> Result<ExitCode> {
     let repo = Repo::discover()?;
     let (config, mut notices) = Config::load(&repo.root)?;
     let snapshot = Snapshot::take(&repo, &scope, &config.addons_paths)?;
-    let (outcome, files_checked) =
-        with_large_stack(move || (checks::run(&snapshot), snapshot.files.len()))?;
+    let index = load_index(&repo, &config, &scope, &snapshot)?;
+    let (outcome, missing, files_checked) = with_large_stack(move || {
+        let names = index.as_ref().map(|index| names::check(&snapshot, index));
+        // The program ends soon; giving the memory back would only take time.
+        std::mem::forget(index);
+        let names = names.unwrap_or_default();
+        let outcome = checks::run(&snapshot, &names.findings);
+        (outcome, names.missing, snapshot.files.len())
+    })?;
+    if !missing.is_empty() {
+        notices.push(super::doctor::not_checked(&missing));
+    }
     notices.extend(outcome.notices);
     let report = Report {
         version: 1,

@@ -3,8 +3,9 @@
 mod debugger;
 pub mod hints;
 mod markers;
+pub mod names;
 pub mod secrets;
-mod syntax;
+pub mod syntax;
 mod templates;
 mod tree;
 
@@ -23,7 +24,8 @@ pub struct Outcome {
     pub notices: Vec<String>,
 }
 
-pub fn run(snapshot: &Snapshot) -> Outcome {
+/// `names` is the result of [`names::check`], which needs the index.
+pub fn run(snapshot: &Snapshot, names: &[Finding]) -> Outcome {
     let mut outcome = Outcome::default();
     for path in &snapshot.too_large {
         outcome
@@ -33,6 +35,9 @@ pub fn run(snapshot: &Snapshot) -> Outcome {
     for file in &snapshot.files {
         let first = outcome.findings.len();
         check_file(file, &mut outcome);
+        // A broken file gives one finding about that, and no others.
+        let own = names.iter().filter(|finding| finding.file == file.path);
+        outcome.findings.extend(own.cloned());
         for finding in outcome.findings.split_off(first) {
             match exceptions::decide(&finding, file) {
                 Decision::Accepted(exception) => {

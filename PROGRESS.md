@@ -1,12 +1,12 @@
 # Progress
 
-**Next: milestone 3**
+**Next: milestone 4**
 
 | # | Milestone | Status |
 | --- | --- | --- |
 | 1 | [Commit guard](docs/milestones/01-commit-guard.md) | Done |
 | 2 | [Fact checks and hints](docs/milestones/02-facts-and-hints.md) | Done |
-| 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Not started |
+| 3 | [Invented-code detector](docs/milestones/03-invented-code.md) | Done |
 | 4 | [AI review](docs/milestones/04-ai-review.md) | Not started |
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Not started |
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Not started |
@@ -63,6 +63,30 @@
   name and JavaScript HTML sinks were added from the `odoo-security` table. Rows left out:
   `related=`, domains, `with_company`, rich return values, `create` checks and routes
   other than `csrf=False`.
+- Milestone 3: a name is a fact only when all modules in `depends`, and theirs, are
+  readable and the name is written directly in the code. Everything else is a `Doubt`,
+  which can only become a hint. When a module is missing, the check says so.
+- Milestone 3: data files are read at install, so a name from a module outside `depends`
+  is a fact there and in `_inherit`, fields and `@api.depends`. In a method body and in
+  Python imports it is a hint, because Odoo does this on purpose. Modules that Odoo
+  installs automatically with the dependencies also give a hint only.
+- Milestone 3: a file that asks what is installed (`_fields`, `in self.env`, `hasattr`,
+  `except KeyError` and similar) gives hints for `env[...]` and domains in its methods.
+- Milestone 3: a new model without access rights is a fact only when an action opens it.
+  Odoo has many internal models without rights on purpose; those are hints.
+- Milestone 3: names are not checked in `tests`, `migrations` and `upgrades`, in XML and CSV
+  files that the manifest does not list, or when they start with `x_` (made by users).
+- Milestone 3: XML ids that code may create are hints: Odoo's own (`field_...`), ids of
+  `_inherits` parents, and ids found in Python, SQL and `<function>`.
+- Milestone 3: `related`, comodel domains, record fields, `ir.access` rows and `@module/...`
+  imports in JavaScript are checked too. `t-esc` is not reported as removed, because a
+  template can still be rendered in the browser. `_name_search` still exists in places.
+- Milestone 3: `odoo_path` and `addons_paths` can be set for the computer in
+  `~/.config/odwarden/odwarden.toml`; the paths of the repository come first.
+- Milestone 3: the index is one file per module folder in `~/.cache/odwarden/index`,
+  readable by the user only, in `postcard` format. The files of the repository come from the
+  Git index for a commit. New dependencies: `postcard`, `ruff_python_ast`, `ruff_text_size`.
+- Milestone 3: `odwarden doctor` only covers modules. Milestone 8 adds the rest.
 
 ## Open questions
 - When to make the repository public.
@@ -85,8 +109,37 @@
   13 it was planted in an `xpath` expression, which is correctly ignored.
 - 2026-12-31, milestone 2: 20 changed files of `sale` and `account`, some very large, release
   build: 40 ms for the check, 0.06 s for the whole `git commit`, 0.25 s for the hints.
+- 2026-12-31, milestone 3: index of Community and Enterprise, about 1,590 modules and 30,400
+  files, release build: first time 0.95 s, 0.13 s when nothing changed; 19 MB on disk at most.
+  With 260 modules of the repository on top (34,505 files): 0.90 s first, 0.15 s with 20
+  changed files, and 0.23 s for the whole `git commit` of those 20 files.
+- 2026-12-31, milestone 3: whole Community and Enterprise source, 101,503 text files, about
+  11 s per repository: 38 findings from the new checks, all real mistakes in Odoo. Each was
+  compared with the source by a separate script. The same result without the Enterprise path.
+  15 Python files that nothing imports; 7 XML ids that do not exist
+  (`fleet.fleet_vehicle_costs_action`, `stock.group_stock_tracking_lot`,
+  `account_saft_import.import_action`, three `l10n_au.account_tax_report_payg_w*_tag`,
+  `l10n_es_reports.financial_report_es_profit_and_loss`); the model `l10n_be.273s` twice;
+  13 unknown fields (`prefix` and `code_digits` in `esg` demo data, `reconciled` in
+  `account_test`, `team_id` in `helpdesk`, `insurance_company` in `l10n_ch_hr_payroll`,
+  `default_order` in `l10n_ke_edi_oscu_stock`, three in `test_base`); one model with an
+  action but no rights in `test_translation`.
+- 2026-12-31, milestone 3: 600 invented names planted in 260 copied modules, 60 of each of ten
+  kinds: 561 reported, no false findings. All 480 in views, data, `_inherit`, fields,
+  `@api.depends` and `env.ref` were found, 44 of 60 in `env[...]` and 37 of 60 in `search`
+  domains. 38 of the other
+  39 were hints, as decided above; one was on a model whose name is only known at runtime.
+- 2026-12-31, milestone 3: the same modules without the Enterprise path: 144 lack a dependency.
+  No name was reported in them; planted names on 293 lines became hints.
 
 ## Known problems
+- One wrong `_inherit` also makes the fields of that class unknown elsewhere, so it can
+  give several findings.
+- Files that nothing loads and removed syntax are reported also when a module is missing,
+  because they do not depend on it.
+- Fields and models that a program adds at runtime in an unusual way would be reported
+  wrongly. None was found in the Odoo source; an exception solves it.
+- Names in JavaScript and in Owl templates are not checked, except the module of an import.
 - Only what the parser rejects is found: errors that Python raises later, such as
   `return` outside a function, may be missed.
 - Files over 10 MB and files not in UTF-8 are only mentioned, not (fully) checked.
@@ -106,4 +159,10 @@
   `Serialize` and no way to become a `Finding`; keep it so. `odwarden check` does not
   compute hints yet, milestone 4 should call `hints::find`. Their text is already masked.
 - `odwarden debug hints` takes the same scopes as `check` and is hidden from the help.
+- `src/index/` reads the modules, `Registry` answers questions for one module, and
+  `src/checks/names/` uses it. Raise `VERSION` in `src/index/store.rs` whenever the saved
+  data or the way it is read changes, or old caches give wrong answers.
+- `odwarden debug index` shows the size and time of the index. `checks::hints::find` takes the
+  doubts from `names::check`.
+- `tests/names.rs` has a small pretended Odoo source; add new samples there.
 - Tests build fake secrets from parts, so that no file contains one.

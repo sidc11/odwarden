@@ -259,7 +259,7 @@ the pre-commit framework and custom `core.hooksPath`) and never overwrites them.
 # odwarden.toml
 odoo_version = "20.0"
 addons_paths = ["."]
-odoo_path    = "/path/to/odoo"      # better set per user, not in Git
+odoo_path    = "/path/to/odoo"      # better in ~/.config/odwarden/odwarden.toml
 
 [ai]
 provider    = "claude-code"
@@ -281,6 +281,7 @@ odwarden/
     git/                staged files, diff, hooks
     rules/              rule packs, file-to-section mapping
     checks/             facts and hints
+    index/              models, fields and XML ids of all modules
     ai/                 provider interface, Claude Code, prompts
     policy/             validation, verification, exceptions
     store/              SQLite, migrations, cache

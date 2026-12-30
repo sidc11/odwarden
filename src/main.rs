@@ -5,6 +5,7 @@ mod cli;
 mod config;
 mod finding;
 mod git;
+mod index;
 mod policy;
 mod report;
 

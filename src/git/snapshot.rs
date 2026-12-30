@@ -304,6 +304,46 @@ fn list_files(repo: &Repo, kinds: &[&str], folders: &[PathBuf]) -> Result<Vec<Pa
         .collect())
 }
 
+/// A file of the repository, in the version that belongs to the scope.
+pub struct Listed {
+    pub path: PathBuf,
+    /// The Git object with the content; `None`: it is read from disk.
+    pub object: Option<String>,
+}
+
+/// All files of the repository, also those that did not change.
+pub fn list_versions(repo: &Repo, scope: &Scope) -> Result<Vec<Listed>> {
+    let output = match scope {
+        Scope::Staged => repo.git(["ls-files", "--stage", "-z", "--full-name"])?,
+        Scope::Base(_) => repo.git(["ls-tree", "-r", "-z", "--full-tree", "HEAD"])?,
+        Scope::Working | Scope::Files(_) | Scope::Module(_) => {
+            let files = list_files(repo, &["--cached", "--others"], &[])?;
+            return Ok(files
+                .into_iter()
+                .map(|path| Listed { path, object: None })
+                .collect());
+        }
+    };
+    let mut files = Vec::new();
+    for line in output
+        .split(|&byte| byte == 0)
+        .filter(|line| !line.is_empty())
+    {
+        let tab = line.iter().position(|&byte| byte == b'\t');
+        let tab = tab.context("unexpected list of files from git")?;
+        let head = String::from_utf8_lossy(&line[..tab]);
+        // `mode id stage` in the index, `mode type id` in a commit.
+        let id = head.split(' ').find(|part| part.len() >= 40);
+        if is_regular(&head) {
+            files.push(Listed {
+                path: PathBuf::from(OsString::from_vec(line[tab + 1..].to_vec())),
+                object: Some(id.context("unexpected list of files from git")?.to_owned()),
+            });
+        }
+    }
+    Ok(files)
+}
+
 /// Turns paths typed by the user into paths relative to the repository root.
 fn inside_repo(repo: &Repo, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let root = repo.root.canonicalize()?;

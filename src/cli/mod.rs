@@ -2,6 +2,7 @@
 
 mod check;
 mod debug;
+mod doctor;
 mod hook;
 
 use std::io::{ErrorKind, Write};
@@ -11,7 +12,11 @@ use std::process::ExitCode;
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
 
-use crate::git::snapshot::Scope;
+use crate::checks::names;
+use crate::config::Config;
+use crate::git::Repo;
+use crate::git::snapshot::{Scope, Snapshot};
+use crate::index::Index;
 
 /// Checks Odoo code before it is committed, and reports only confirmed problems.
 ///
@@ -27,6 +32,8 @@ struct Cli {
 enum Command {
     /// Check code for problems
     Check(check::Args),
+    /// Show whether everything that the checks need is found
+    Doctor,
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
@@ -38,6 +45,7 @@ enum Command {
 pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
         Command::Check(args) => check::run(args),
+        Command::Doctor => doctor::run(),
         Command::Hook(action) => hook::run(action),
         Command::Debug(action) => debug::run(action),
     }
@@ -78,6 +86,18 @@ impl From<ScopeArgs> for Scope {
             Self::Staged
         }
     }
+}
+
+/// The index of names, unless nothing in this change needs it.
+fn load_index(
+    repo: &Repo,
+    config: &Config,
+    scope: &Scope,
+    snapshot: &Snapshot,
+) -> Result<Option<Index>> {
+    names::needs_index(snapshot)
+        .then(|| Index::load(repo, config, scope))
+        .transpose()
 }
 
 /// The parsers call themselves for every nested bracket or tag, so strange code

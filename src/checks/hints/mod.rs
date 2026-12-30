@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use crate::git::snapshot::{File, Snapshot, lines};
 use crate::report::printable;
 
+use super::names::Doubt;
 use super::tree::Language;
 use super::{debugger, is_third_party};
 
@@ -55,17 +56,21 @@ impl Match {
     }
 }
 
-/// The hints for the changed lines, sorted by file and line.
-pub fn find(snapshot: &Snapshot) -> Vec<Hint> {
-    snapshot.files.iter().flat_map(in_file).collect()
+/// The hints for the changed lines, sorted by file and line. `doubts` are names
+/// that could not be checked for certain.
+pub fn find(snapshot: &Snapshot, doubts: &[Doubt]) -> Vec<Hint> {
+    let files = snapshot.files.iter();
+    files.flat_map(|file| in_file(file, doubts)).collect()
 }
 
-fn in_file(file: &File) -> Vec<Hint> {
+fn in_file(file: &File, doubts: &[Doubt]) -> Vec<Hint> {
     // Test code is not reachable for users, and other projects review their own.
     if is_third_party(&file.path) || is_test(file) {
         return Vec::new();
     }
     let mut matches = text::find(file);
+    let doubts = doubts.iter().filter(|doubt| doubt.file == file.path);
+    matches.extend(doubts.map(|doubt| Match::new(doubt.rule, doubt.line)));
     match Language::of(&file.path) {
         Some(Language::Python) => matches.extend(python::find(&file.content)),
         Some(Language::JavaScript) => matches.extend(javascript::find(&file.content)),
@@ -119,7 +124,7 @@ pub mod tests {
 
     /// The rules that match, as `line rule`.
     pub fn found(path: &str, content: &str) -> Vec<String> {
-        in_file(&File::new(path.into(), content.into(), None))
+        in_file(&File::new(path.into(), content.into(), None), &[])
             .iter()
             .map(|hint| format!("{} {}", hint.line, hint.rule))
             .collect()
@@ -133,7 +138,7 @@ pub mod tests {
                 path: "a.py".into(),
                 content: old.into(),
             };
-            in_file(&File::new("a.py".into(), new.into(), Some(previous))).len()
+            in_file(&File::new("a.py".into(), new.into(), Some(previous)), &[]).len()
         };
         assert_eq!(changed(old, &format!("{old}    a.x()\n")), 0);
         assert_eq!(changed(old, &format!("{old}    a.b.sudo()\n")), 1);
@@ -164,7 +169,7 @@ pub mod tests {
     #[test]
     fn long_and_unusual_lines_are_safe_to_print() {
         let code = format!("a.sudo('\u{1b}[2J{}')\n", "é".repeat(500));
-        let hints = in_file(&File::new("a.py".into(), code.into(), None));
+        let hints = in_file(&File::new("a.py".into(), code.into(), None), &[]);
         let text = format!("{:?}", hints[0]);
         assert!(!text.contains('\u{1b}'));
         assert!(text.chars().count() < 250);

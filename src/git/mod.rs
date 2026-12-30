@@ -81,7 +81,7 @@ impl Repo {
     }
 
     /// Reads objects by id. Objects over the size limit are left out.
-    fn read_blobs(&self, ids: &[&str], max_size: u64) -> Result<HashMap<String, Vec<u8>>> {
+    pub fn read_blobs(&self, ids: &[&str], max_size: u64) -> Result<HashMap<String, Vec<u8>>> {
         let mut wanted = Vec::new();
         let sizes = self.cat_file("--batch-check", ids)?;
         for line in String::from_utf8_lossy(&sizes).lines() {

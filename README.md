@@ -14,7 +14,16 @@ dashboard are not built yet.
 - Python or XML that cannot be parsed;
 - an unresolved merge conflict;
 - a forgotten debugger stop: `breakpoint()`, `pdb.set_trace()` or `debugger`;
-- `t-raw` in a template, which no longer exists in Odoo 20.
+- `t-raw` in a template, which no longer exists in Odoo 20;
+- a model, field or XML id that does not exist, with the closest real name:
+  "Field `partner_ids` on model `sale.order` does not exist. Did you mean `partner_id`?";
+- a name from a module that is missing from `depends`;
+- a new model that has an action but no access rights;
+- a new XML, CSV or Python file that Odoo never loads;
+- syntax that Odoo 20 removed, such as `attrs`, `<tree>`, `name_get` or `@api.multi`.
+
+Names are only reported when the Odoo source and every module in `depends` can be
+read. Otherwise OdWarden says which module is missing and reports none.
 
 Only your own changes are reported, not problems that were already in the file.
 Everything runs on your computer, without a network connection.
@@ -46,6 +55,7 @@ odwarden hook install         # an existing pre-commit hook keeps running
 
 - `--format text`, `json` or `md` selects the output.
 - Exit code 0 means passed, 1 blocked, 2 that OdWarden itself failed.
+- `odwarden doctor` shows which modules are found and which are missing.
 - `odwarden hook status` and `odwarden hook uninstall` do what they say.
 
 Settings are optional, in `odwarden.toml` at the root of the repository:
@@ -56,6 +66,17 @@ addons_paths = ["."]          # folders that contain modules
 [policy]
 block_on = ["blocker"]
 ```
+
+To check names, tell OdWarden where Odoo is. These paths differ per computer, so
+put them in `~/.config/odwarden/odwarden.toml`. They are used in all repositories:
+
+```toml
+odoo_path = "~/odoo/20/odoo"               # the Odoo source code
+addons_paths = ["~/odoo/20/enterprise"]    # other folders with modules
+```
+
+The first check reads all modules, which takes about a second. The result is
+kept in `~/.cache/odwarden`, and later only changed files are read again.
 
 ## More
 
