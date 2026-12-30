@@ -8,4 +8,4 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 - [Progress](PROGRESS.md)
 - [Design preview](design/preview.html) (download and open in a browser)
 
-Released under the [MIT License](LICENSE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
+Released under the [Apache License 2.0](LICENSE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.

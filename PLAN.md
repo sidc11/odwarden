@@ -339,6 +339,13 @@ milestones marked "Needs you first" (5, 8 and 9).
 
 ## 13. Licence
 
-OdWarden's own code is MIT. The official Odoo skills in `rulepacks/` stay under
-LGPLv3 and are kept as separate files with their licence and notices. MIT also
-allows paid services or team features later, but anyone may reuse the MIT code.
+OdWarden's own code is Apache 2.0, the same as OdHive and OdPulse.
+
+The official Odoo skills have no licence of their own, so Odoo's LGPLv3 covers
+them. They are not relicensed. When OdWarden ships them in `rulepacks/`:
+- Keep them as separate, unmodified files.
+- Include Odoo's `LICENSE` and `COPYRIGHT` files, the source link and commit.
+- Mention them in `NOTICE` and the README as LGPLv3 material from Odoo S.A.
+- If a file is ever changed, mark it as changed, with the date, and keep it LGPLv3.
+- Write OdWarden's own rules and help in original words, not copied skill text.
+- Do not suggest that Odoo S.A. made or endorses OdWarden.

@@ -26,7 +26,7 @@
 
 - 2026-12-31: Logo follows OdHive and OdPulse: hexagon "O" with a violet shield.
   Colours only in `design/theme.css`; design reference in `design/preview.html`.
-- 2026-12-31: MIT licence. The official Odoo skills keep their own licence
+- 2026-12-31: Apache 2.0 licence, with `NOTICE`. The official Odoo skills keep their own licence
   (LGPLv3) in `rulepacks/`, with notices.
 - 2026-12-31: GitHub repository `sidc11/odwarden`, private until the owner
   decides to make it public.

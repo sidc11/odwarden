@@ -4,7 +4,8 @@
 skills. Every prompt, response and token count is saved.
 
 ## Build
-- Rule pack: copy the skills with licence and source commit;
+- Rule pack: copy the skills unmodified and follow every item in PLAN.md
+  section 13 (licence files, source commit, `NOTICE`);
   `odwarden rules update --from <path>` shows changes before applying them.
 - Mapping from file type to skill sections. Every changed file must match at
   least one section.
@@ -27,6 +28,7 @@ Label AI findings "unconfirmed preview" and do not let them block or be saved as
 issues. Blocking starts when confirmation exists.
 
 ## Done when
+- [ ] The rule pack meets every item in PLAN.md section 13, also in the built package.
 - [ ] A real change gives useful findings linked to official rules.
 - [ ] Prompt, response, tokens, cost and time are saved for every call,
       including failed calls where available.
