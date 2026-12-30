@@ -31,6 +31,8 @@
 - 2026-12-31: GitHub repository `sidc11/odwarden`, private until the owner
   decides to make it public.
 
+- 2026-12-31: Linux only. No macOS or Windows support.
+
 ## Open questions
 - When to make the repository public.
 

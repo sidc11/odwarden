@@ -18,6 +18,9 @@ dashboard or in statistics.
 (for example `ir.access`, `t-out`, `Domain`). Applying them to older versions
 would produce wrong findings. Other versions need their own rule pack.
 
+**Linux only.** macOS and Windows are not supported: no builds, tests, installers
+or special code for them.
+
 ## 2. How it works
 
 ```
@@ -228,7 +231,7 @@ Started with `odwarden dashboard`; available only on this computer.
 | Dashboard | axum + askama templates + htmx, embedded in the program | No Node.js, no separate frontend build |
 | Dashboard charts | uPlot | Small and fast |
 | Code colours | syntect | Done in Rust, no JavaScript needed |
-| File watching | notify | Cross-platform |
+| File watching | notify | Uses Linux inotify |
 | Settings | `odwarden.toml` | Readable, shared with the team through Git |
 | Installation | PyPI wheels built with maturin | Odoo developers already have Python tools; Rust is not needed |
 

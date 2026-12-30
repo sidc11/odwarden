@@ -2,6 +2,8 @@
 
 Checks Odoo code before it is committed, and reports only confirmed problems.
 
+**Platform:** Linux only.
+
 **Status:** planning. There is no working version yet.
 
 - [Plan](PLAN.md)
