@@ -28,8 +28,8 @@
   Colours only in `design/theme.css`; design reference in `design/preview.html`.
 - 2026-12-31: Apache 2.0 licence, with `NOTICE`. The official Odoo skills keep their own licence
   (LGPLv3) in `rulepacks/`, with notices.
-- 2026-12-31: GitHub repository `sidc11/odwarden`, private until the owner
-  decides to make it public.
+- 2026-12-31: GitHub repository `sidc11/odwarden` is public. It was created again for that, so pull
+  requests #1 to #11 named in older commits are not in it.
 
 - 2026-12-31: Linux only. No macOS or Windows support.
 
@@ -224,7 +224,7 @@
   moved is not reported. New modules are free. Whatever is uncertain is not reported.
 
 ## Open questions
-- When to make the repository public.
+- None.
 
 ## Measurements
 - 2026-12-30: 6-line diff, Sonnet, no skill text: 5.5 s, 1,536 input and 547
@@ -346,13 +346,12 @@
 - If `odwarden try` itself is killed with `kill -9`, its database `odwarden_test_...` stays.
 - `try` runs the code of the module with the rights of the user. It is not a sandbox.
 - `stable_policy` does not see a changed meaning of a method, changed `store` in a parent, or a removed model.
-- The release workflow was checked with `actionlint`, but never run: that is an owner step. The commands in it were
-  run on this computer. Runners for arm64 may cost money while the repository is private.
+- The release workflow ran on GitHub on 2026-12-31 without publishing: the packages for x86_64 and arm64 passed in
+  Debian 12 and AlmaLinux 8, arm64 on a real arm64 machine. The draft release and PyPI jobs have not run yet.
 - `odwarden watch` has to be started again after the computer was restarted, once per repository.
 - `init` finds Odoo only in usual places: folders above the repository, the home folder and `/opt`, with "odoo" in the
   name, and in settings of Odoo servers. Otherwise use `--odoo`.
-- The README uses full links to GitHub, because PyPI does not resolve relative ones. The picture shows only when the
-  repository is public.
+- The README uses full links to GitHub, because PyPI does not resolve relative ones.
 - Without JavaScript, the theme choice, copy buttons, charts, search and code of large scans do not work.
 - The one-time link for the browser can be seen by other users of the computer while it is opened. If one
   of them is faster, the browser is refused; then use the printed link and start again.

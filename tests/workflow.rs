@@ -107,8 +107,9 @@ fn add_stages_only_files_that_pass() {
 fn commit_shows_a_summary_and_the_hook_uses_its_result() {
     let repo = TestRepo::with_commit();
     repo.user_settings("");
-    // Every question is noted. The answers cannot be used, so none is saved.
-    claude(&repo, "echo x >> \"$HOME/asked\"; exit 1");
+    // Every question is noted. The answers cannot be used, so none is saved. An
+    // error would stop the questions that did not start yet: a random number.
+    claude(&repo, "echo x >> \"$HOME/asked\"");
     repo.odwarden(&["hook", "install"]);
     repo.write(
         "shop/models/a.py",

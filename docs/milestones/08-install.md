@@ -21,6 +21,6 @@ a few minutes.
 - [x] With `watch`, a commit after a finished review takes under 1 second.
 
 ## Owner steps
-- [ ] Decide to make the repository public.
-- [ ] Run the release workflow and check the Linux packages.
+- [x] Decide to make the repository public.
+- [x] Run the release workflow and check the Linux packages.
 - [ ] Set up PyPI publishing and publish the first version.
