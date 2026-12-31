@@ -8,6 +8,11 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
+/// The permissions of a file that exists.
+pub fn mode(path: &Path) -> Option<u32> {
+    Some(fs::metadata(path).ok()?.permissions().mode() & 0o7777)
+}
+
 /// Replaces a file in one step, or creates it. A link is replaced by the file;
 /// what it points to does not change.
 pub fn replace(path: &Path, content: &[u8], mode: u32) -> Result<()> {

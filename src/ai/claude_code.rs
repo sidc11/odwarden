@@ -3,9 +3,10 @@
 //! reviewed code cannot make it do anything.
 
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::Value;
@@ -27,6 +28,14 @@ const SESSION_VARIABLES: [&str; 8] = [
     "CLAUDE_PID",
 ];
 const RETRIES: &str = "CLAUDE_CODE_MAX_RETRIES";
+/// Options without which a review is not possible or not safe.
+const NEEDED: [&str; 4] = [
+    "--tools",
+    "--json-schema",
+    "--setting-sources",
+    "--strict-mcp-config",
+];
+const STATE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_DETAIL: usize = 300;
 
 pub struct ClaudeCode {
@@ -61,21 +70,62 @@ impl ClaudeCode {
             .arg("--system-prompt-file")
             .arg(rules)
             .args(["--json-schema", &request.schema.to_string()]);
-        for name in SESSION_VARIABLES {
-            command.env_remove(name);
-        }
-        // Git sets these for a hook.
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("GIT_") {
-                command.env_remove(name);
-            }
-        }
+        clean(&mut command);
         // By default it keeps trying for minutes when there is no connection.
         if std::env::var_os(RETRIES).is_none() {
             command.env(RETRIES, "2");
         }
         Ok(command)
     }
+}
+
+/// Removes what belongs to another program that started this one.
+fn clean(command: &mut Command) {
+    for name in SESSION_VARIABLES {
+        command.env_remove(name);
+    }
+    // Git sets these for a hook.
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+}
+
+/// What `odwarden doctor` tells about the program.
+pub struct State {
+    pub version: String,
+    /// It has every option that the review needs.
+    pub is_usable: bool,
+    /// `None` when it did not say.
+    pub logged_in: Option<bool>,
+}
+
+/// Asks the program about itself, which uses no tokens. `None`: it cannot run.
+pub fn state(program: &Path) -> Option<State> {
+    let ask = |args: &[&str]| {
+        let mut command = Command::new(program);
+        command.current_dir(std::env::temp_dir()).args(args);
+        clean(&mut command);
+        process::run(&mut command, "", STATE_TIMEOUT, &AtomicBool::new(false))
+    };
+    let (version, help, login) = std::thread::scope(|scope| {
+        let help = scope.spawn(|| ask(&["--help"]));
+        let login = scope.spawn(|| ask(&["auth", "status", "--json"]));
+        (ask(&["--version"]), help.join(), login.join())
+    });
+    if version.end != End::Exited(true) {
+        return None;
+    }
+    let help = help.map(|done| done.stdout).unwrap_or_default();
+    // It reports a missing login with a failure, but still as JSON.
+    let login = login.map(|done| done.stdout).unwrap_or_default();
+    let login: Value = serde_json::from_str(&login).unwrap_or_default();
+    Some(State {
+        version: shorten(version.stdout.lines().next().unwrap_or_default()),
+        is_usable: NEEDED.iter().all(|option| help.contains(option)),
+        logged_in: login["loggedIn"].as_bool(),
+    })
 }
 
 impl Provider for ClaudeCode {

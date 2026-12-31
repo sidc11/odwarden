@@ -1,0 +1,92 @@
+# Builds and tests the packages, and prepares a release. It never runs by itself:
+# Actions > Release > Run workflow. Without a choice below it only builds.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Create a draft release on GitHub. Nobody sees it before you publish it
+        type: boolean
+        default: false
+      publish_to_pypi:
+        description: Publish on PyPI. This cannot be taken back
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - run: cargo test --locked
+      - run: packaging/build.sh ${{ matrix.arch }} dist
+      - run: packaging/test.sh dist/*.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  draft-release:
+    if: inputs.draft_release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          cd dist
+          sha256sum -- * >SHA256SUMS
+          version="$(basename odwarden-*-linux-x86_64.tar.gz -linux-x86_64.tar.gz)"
+          version="${version#odwarden-}"
+          gh release create "v$version" --draft --title "OdWarden $version" \
+            --target "$GITHUB_SHA" --generate-notes -- *
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # Needs a "trusted publisher" on PyPI for this file and the environment `pypi`.
+  # There is no password or token.
+  publish-to-pypi:
+    if: inputs.publish_to_pypi && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - run: uv publish --trusted-publishing always dist/*.whl

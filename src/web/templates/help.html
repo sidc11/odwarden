@@ -8,14 +8,19 @@
 <h2>Getting started</h2>
 <details open data-part id="getting-started"><summary>First steps</summary>
 <p>Run these commands in your repository with Odoo modules:</p>
-<p><code>odwarden hook install</code> checks every commit from now on. A hook that is already there keeps running.</p>
-<p><code>odwarden doctor</code> shows which Odoo modules are found, and what to set when some are missing.</p>
+<p><code>odwarden init</code> finds Odoo, writes the settings, and adds the check of commits and the files for AI agents. It shows every change and asks first. A hook that is already there keeps running.</p>
+<p><code>odwarden doctor</code> checks Git, the hook, Claude Code, the Odoo source and your modules, and says how to repair each problem.</p>
 <p><code>odwarden check --working</code> checks all changes since the last commit.</p>
-<p>For the AI review, install Claude Code and log in once with <code>claude</code>. Without it, the local checks still work.</p></details>
+<p>For the AI review, install Claude Code and log in once with <code>claude auth login</code>. Without it, the local checks still work.</p></details>
 <details data-part id="odoo-path"><summary>Tell OdWarden where Odoo is</summary>
 <p>Names of models, fields and XML ids can only be checked when the Odoo source is known. Paths are different on every computer, so put them in <code>~/.config/odwarden/odwarden.toml</code>:</p>
 <pre>odoo_path = "~/odoo/20/odoo"
 addons_paths = ["~/odoo/20/enterprise"]</pre></details>
+<details data-part id="watch"><summary>Commit without waiting</summary>
+<p>Start <code>odwarden watch</code> in a second terminal. It reviews what you stage when nothing changed for 3 seconds, and stops a review that is outdated. The commit then uses the saved answers and takes less than a second. It runs only until you press Ctrl+C.</p>
+<p>It reviews every state that you stage, so it can use more tokens than one check at the commit. <code>daily_token_limit</code> counts here too.</p></details>
+<details data-part id="uninstall"><summary>Remove OdWarden</summary>
+<p><code>odwarden uninstall</code> removes the check of commits and the files for AI agents from a repository, and lists what stays. Your own hooks, texts and settings are kept.</p></details>
 <details data-part id="dashboard"><summary>Use this dashboard</summary>
 <p><code>odwarden dashboard</code> starts it and prints a link. Only this computer can reach it, and only with that link. Start it again after the computer was restarted. <code>odwarden dashboard --no-open</code> does not open the browser.</p>
 <p>“Run scan” does the same as <code>odwarden check</code>. It never stages, commits or changes a file.</p></details>

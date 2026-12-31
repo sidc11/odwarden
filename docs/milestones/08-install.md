@@ -16,9 +16,9 @@ a few minutes.
 - README with a short demo, privacy page, licence notices.
 
 ## Done when
-- [ ] The locally built Linux package installs and works in a clean environment.
-- [ ] `init` twice changes nothing the second time.
-- [ ] With `watch`, a commit after a finished review takes under 1 second.
+- [x] The locally built Linux package installs and works in a clean environment.
+- [x] `init` twice changes nothing the second time.
+- [x] With `watch`, a commit after a finished review takes under 1 second.
 
 ## Owner steps
 - [ ] Decide to make the repository public.

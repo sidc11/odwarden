@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::finding::Severity;
 
 pub const FILE_NAME: &str = "odwarden.toml";
-const SUPPORTED_ODOO: &str = "20.0";
+pub const SUPPORTED_ODOO: &str = "20.0";
 
 /// Documented settings that this version accepts but does not use yet.
 const NOT_USED_YET: [&str; 1] = ["policy.stable_policy"];
@@ -236,6 +236,11 @@ impl Config {
         self.storage = user.storage;
     }
 
+    /// The Odoo source code, as a full path.
+    pub fn odoo_folder(&self, root: &Path) -> Option<PathBuf> {
+        Some(absolute(root, self.odoo_path.as_ref()?))
+    }
+
     /// Every folder that may hold modules, in the order Odoo searches them.
     pub fn module_folders(&self, root: &Path) -> Vec<PathBuf> {
         let mut folders: Vec<PathBuf> = self
@@ -243,8 +248,7 @@ impl Config {
             .iter()
             .map(|path| absolute(root, path))
             .collect();
-        if let Some(path) = &self.odoo_path {
-            let odoo = absolute(root, path);
+        if let Some(odoo) = self.odoo_folder(root) {
             folders.extend([odoo.join("odoo/addons"), odoo.join("addons")]);
         }
         let mut seen = std::collections::HashSet::new();
@@ -270,12 +274,19 @@ impl Config {
     }
 }
 
-fn read(path: &Path) -> Result<Option<String>> {
+/// `None` when there is no such file.
+pub fn read(path: &Path) -> Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).with_context(|| format!("cannot read {}", path.display())),
     }
+}
+
+/// Whether settings already have a list of module folders.
+pub fn has_addons_paths(text: &str) -> bool {
+    text.parse::<toml::Table>()
+        .is_ok_and(|table| table.contains_key("addons_paths"))
 }
 
 pub fn user_file() -> Option<PathBuf> {

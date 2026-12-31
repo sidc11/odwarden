@@ -17,6 +17,9 @@ under the Apache License. The licence, the copyright notice and the source commi
 are in rulepacks/odoo-20/LICENSE, COPYRIGHT and pack.toml. `odwarden rules license`
 prints them. Source: https://github.com/odoo/odoo, folder "skills".
 
+The Rust libraries in the odwarden program file, and their licences, are listed in
+THIRD-PARTY.txt.
+
 The dashboard uses these files, which are part of the odwarden program file:
 
 - htmx (https://htmx.org), Zero-Clause BSD licence, in

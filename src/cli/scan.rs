@@ -32,6 +32,9 @@ pub const PROGRAM: &str = "ODWARDEN_CLAUDE";
 /// The confirmed problems of the last scan, for AI agents.
 pub const REPORT: &str = ".odwarden/report.md";
 
+/// What the folder of the report has in its `.gitignore`.
+pub const IGNORE: &[u8] = b"*\n";
+
 pub struct Options {
     pub scope: Scope,
     /// What the report calls the scope.
@@ -281,7 +284,7 @@ fn write_report(root: &Path, report: &Report) -> Result<()> {
     std::fs::create_dir_all(folder)?;
     let ignore = folder.join(".gitignore");
     if ignore.symlink_metadata().is_err() {
-        files::replace(&ignore, b"*\n", 0o644)?;
+        files::replace(&ignore, IGNORE, 0o644)?;
     }
     files::replace(&path, report.fix_list().as_bytes(), 0o600)
 }

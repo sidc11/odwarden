@@ -1,4 +1,3 @@
-use std::io::{IsTerminal, stdin};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -7,7 +6,7 @@ use anyhow::{Context, Result};
 use crate::report::printable;
 use crate::rules::{Pack, update};
 
-use super::print;
+use super::{confirm, print};
 
 #[derive(clap::Subcommand)]
 pub enum Action {
@@ -68,7 +67,7 @@ pub fn run(action: Action) -> Result<ExitCode> {
                     return Ok(ExitCode::from(1));
                 }
             }
-            if !yes && !is_confirmed()? {
+            if !yes && !confirm("\nApply this update? [y/N] ")? {
                 print("\nNot changed. Add `--yes` to apply this update.\n")?;
                 return Ok(ExitCode::from(1));
             }
@@ -81,14 +80,4 @@ pub fn run(action: Action) -> Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
-}
-
-fn is_confirmed() -> Result<bool> {
-    if !stdin().is_terminal() {
-        return Ok(false);
-    }
-    print("\nApply this update? [y/N] ")?;
-    let mut answer = String::new();
-    stdin().read_line(&mut answer)?;
-    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }

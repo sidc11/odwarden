@@ -8,8 +8,8 @@ use crate::report::Format;
 use crate::summary::Summary;
 
 use super::check::{CHECKED, exit_code};
-use super::print;
 use super::scan::{Options, content_key, scan};
+use super::{print, watch};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -22,6 +22,7 @@ pub struct Args {
 pub fn run(args: &Args) -> Result<ExitCode> {
     let repo = Repo::discover()?;
     let changes = staged_changes(&repo)?;
+    watch::wait_for_review(&repo)?;
     let options = Options {
         // Before the check: whatever is staged later gets another key.
         content_key: Some(content_key(&repo)?),

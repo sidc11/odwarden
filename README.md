@@ -4,8 +4,40 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 
 **Platform:** Linux only.
 
-**Status:** in development. The commit guard, the AI review and the commands around them
-work, and the dashboard shows every scan.
+**Status:** in development. Everything below works; the first version is not published yet.
+
+```
+$ git commit -m "Show the email of the customer"
+OdWarden: commit blocked (1 blocker, 1 file checked)
+
+BLOCKER  shop/models/sale_order.py:7   odoo/unknown-field   [9dc8657f]
+  Field `partner_ids` on model `sale.order` does not exist. Did you mean `partner_id`?
+  Fix: Use `partner_id` if that is what you meant, or define the missing name.
+
+$ sed -i s/partner_ids/partner_id/ shop/models/sale_order.py && git add .
+$ git commit -m "Show the email of the customer"
+OdWarden: passed (1 file checked)
+```
+
+## Install
+
+```
+uv tool install odwarden      # or: pipx install odwarden
+cd /path/to/my-odoo-addons
+odwarden init                 # settings, Git hook, files for AI agents
+odwarden doctor               # says how to repair whatever is missing
+```
+
+`init` finds the Odoo source and Enterprise on your computer, shows every change and asks first. It
+keeps your own hooks, settings and texts, and `odwarden uninstall` takes everything back.
+
+You need Linux (x86_64 or arm64), Git, the source code of Odoo 20 to check names, and
+[Claude Code](https://code.claude.com/docs) for the AI review. Without the last two, the other
+checks still work.
+
+Until the first version is published, build it from this repository: `cargo install --path .` with
+[Rust](https://rustup.rs) 1.98 or newer, or `packaging/build.sh` with Rust and
+[uv](https://docs.astral.sh/uv/), then `uv tool install target/package/*.whl`.
 
 ## What works today
 
@@ -86,6 +118,15 @@ daily_token_limit = 500000    # optional; then only the local checks run
 
 Restore points are in the `.git` folder. Files that Git ignores are not saved and not changed.
 
+## Commit without waiting
+
+`odwarden watch` in a second terminal reviews what you stage, when nothing changed for 3 seconds
+(`--wait`). A review that is outdated is stopped. The commit then uses the saved answers: it takes less
+than a second. A commit during the review waits for it and does not ask again.
+
+It is off until you start it, and ends with Ctrl+C. It reviews every state that you stage, so it can use
+more tokens than one check at the commit; `daily_token_limit` counts here too.
+
 ## Dashboard
 
 ```
@@ -109,13 +150,8 @@ keep_prompts_days = 30
 ## AI agents
 
 Every check writes the confirmed problems to `.odwarden/report.md`, as a list of tasks. Git
-ignores that folder. To make AI agents use OdWarden by themselves:
-
-```
-odwarden agents install       # `uninstall` removes it again
-```
-
-This keeps everything that is already in these files, and adds:
+ignores that folder. `odwarden init` also makes AI agents use OdWarden by themselves. Without it, or after
+`init --no-agents`, use `odwarden agents install`; `uninstall` removes it again. This keeps everything that is already in these files, and adds:
 - a guard to `.claude/settings.json`. It stops Claude Code when `git add` would stage a file with a
   proven problem, and when a command skips the check (`--no-verify`, `core.hooksPath`);
 - a skill for Claude Code, and a part of `AGENTS.md` for other agents: check, fix, check again,
@@ -124,15 +160,7 @@ This keeps everything that is already in these files, and adds:
 `odwarden` must be in your PATH for the guard. The guard prevents shortcuts, not attacks: a
 program can hide what it runs.
 
-## Try it
-
-Needs Git and [Rust](https://rustup.rs) 1.98 or newer.
-
-```
-cargo install --path .        # in this repository
-cd /path/to/my-odoo-addons
-odwarden hook install         # an existing pre-commit hook keeps running
-```
+## Commands and settings
 
 | Command | Checks |
 | --- | --- |
@@ -152,10 +180,10 @@ odwarden hook install         # an existing pre-commit hook keeps running
   imports newer ones after showing the difference.
 - `--format text`, `json` or `md` selects the output.
 - Exit code 0 means passed, 1 blocked, 2 that OdWarden itself failed, 130 stopped.
-- `odwarden doctor` shows which modules are found and which are missing.
-- `odwarden hook status` and `odwarden hook uninstall` do what they say.
+- `odwarden doctor` checks Git, the hook, Claude Code, the Odoo source, the rules and the modules.
+- `odwarden hook install`, `status` and `uninstall` change only the Git hook.
 
-Settings are optional, in `odwarden.toml` at the root of the repository:
+Settings are in `odwarden.toml` at the root of the repository. All of them are optional:
 
 ```toml
 addons_paths = ["."]          # folders that contain modules
@@ -164,8 +192,8 @@ addons_paths = ["."]          # folders that contain modules
 block_on = ["blocker"]
 ```
 
-To check names, tell OdWarden where Odoo is. These paths differ per computer, so
-put them in `~/.config/odwarden/odwarden.toml`. They are used in all repositories:
+To check names, OdWarden must know where Odoo is. These paths differ per computer, so
+`init` puts them in `~/.config/odwarden/odwarden.toml`. They are used in all repositories:
 
 ```toml
 odoo_path = "~/odoo/20/odoo"               # the Odoo source code
@@ -177,10 +205,12 @@ kept in `~/.cache/odwarden`, and later only changed files are read again.
 
 ## More
 
+- [Privacy](docs/privacy.md): what is sent, what is saved, and how to delete it
 - [Plan](PLAN.md)
 - [Progress](PROGRESS.md)
 - [Design preview](design/preview.html) (download and open in a browser)
 
 Released under the [Apache License 2.0](LICENSE). The rules in
 [rulepacks/odoo-20](rulepacks/odoo-20) are unmodified files from Odoo, Copyright Odoo S.A.,
-under the [LGPLv3](rulepacks/odoo-20/LICENSE); see [NOTICE](NOTICE). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
+under the [LGPLv3](rulepacks/odoo-20/LICENSE); see [NOTICE](NOTICE). The licences of
+the Rust libraries in the program are in [THIRD-PARTY.txt](THIRD-PARTY.txt). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.

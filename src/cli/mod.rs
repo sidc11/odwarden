@@ -12,13 +12,16 @@ mod explain;
 mod fix;
 mod guard;
 mod hook;
+mod init;
 mod rules;
 mod scan;
 mod stats;
 mod undo;
+mod uninstall;
+mod watch;
 mod wrong;
 
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -43,6 +46,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Set up this repository: settings, Git hook and files for AI agents. Asks first
+    Init(init::Args),
     /// Check code for problems
     Check(check::Args),
     /// Check files, and stage them with `git add` only when they pass
@@ -57,8 +62,10 @@ enum Command {
     Explain(explain::Args),
     /// Remove a wrong finding everywhere and never report it again for the same code
     Wrong(wrong::Args),
-    /// Show whether everything that the checks need is found
+    /// Check the installation, and say how to repair each problem
     Doctor,
+    /// Review staged changes already before the commit, until you stop it with Ctrl+C
+    Watch(watch::Args),
     /// Show every scan, prompt and token count in the browser, only on this computer
     Dashboard(dashboard::Args),
     /// Show tokens and cost of the AI review, by day and by type of check
@@ -75,6 +82,8 @@ enum Command {
     /// Look at a command before Claude Code runs it. Reads the call from the input
     #[command(hide = true)]
     Guard,
+    /// Remove the Git hook and the files for AI agents from this repository. Asks first
+    Uninstall(uninstall::Args),
     /// Measure how good the AI review is, with prepared changes. Uses many tokens
     Eval(eval::Args),
     /// For developing OdWarden itself
@@ -84,6 +93,9 @@ enum Command {
 
 pub fn run() -> Result<ExitCode> {
     match Cli::parse().command {
+        Command::Init(args) => init::run(&args),
+        Command::Watch(args) => watch::run(&args),
+        Command::Uninstall(args) => uninstall::run(&args),
         Command::Check(args) => check::run(args),
         Command::Add(args) => add::run(args),
         Command::Commit(args) => commit::run(&args),
@@ -182,6 +194,19 @@ fn with_large_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
         .spawn(work)?
         .join()
         .map_err(|_| anyhow!("a check stopped unexpectedly; please report this"))
+}
+
+/// Asks on the terminal. Without one, the answer is no.
+fn confirm(question: &str) -> Result<bool> {
+    let input = std::io::stdin();
+    if !input.is_terminal() {
+        return Ok(false);
+    }
+    print(question)?;
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    input.read_line(&mut answer)?;
+    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }
 
 /// Like `print!`, but `odwarden check | head` must not fail.

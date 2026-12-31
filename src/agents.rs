@@ -3,7 +3,6 @@
 //! files belongs to the user and stays exactly as it is.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -38,6 +37,15 @@ problem with an `odwarden: ignore` comment and do not run `odwarden wrong`. If y
 finding is wrong, explain why and let the user decide.
 ";
 
+/// What each file is for, in a few words.
+pub fn purpose(file: &str) -> &'static str {
+    match file {
+        SETTINGS => "stops Claude Code when it stages a proven problem or skips the check",
+        SKILL => "tells Claude Code how to check and fix",
+        _ => "tells other AI agents how to check and fix",
+    }
+}
+
 /// What happened to a file.
 #[derive(Debug, PartialEq)]
 pub enum Change {
@@ -47,8 +55,57 @@ pub enum Change {
     KeptOther,
 }
 
-pub fn install(root: &Path) -> Result<Vec<(&'static str, Change)>> {
-    // First everything that can fail, so that not only half of it is installed.
+/// What will happen to one file. Nothing is written before [`Edit::apply`].
+pub struct Edit {
+    pub file: &'static str,
+    pub change: Change,
+    old: Option<String>,
+    new: String,
+}
+
+impl Edit {
+    fn new(file: &'static str, old: Option<String>, new: String) -> Self {
+        let change = if old.as_deref().unwrap_or_default() == new {
+            Change::Unchanged
+        } else {
+            Change::Written
+        };
+        Self {
+            file,
+            change,
+            old,
+            new,
+        }
+    }
+
+    fn kept(file: &'static str) -> Self {
+        Self {
+            file,
+            change: Change::KeptOther,
+            old: None,
+            new: String::new(),
+        }
+    }
+
+    pub fn is_new_file(&self) -> bool {
+        self.old.is_none()
+    }
+
+    pub fn deletes_file(&self) -> bool {
+        self.new.trim().is_empty()
+    }
+
+    pub fn apply(&self, root: &Path) -> Result<()> {
+        if self.change == Change::Written {
+            write(root, self.file, &self.new)?;
+        }
+        Ok(())
+    }
+}
+
+/// Everything that can fail because of the content fails here, so that not only
+/// half of it is installed.
+pub fn plan_install(root: &Path) -> Result<Vec<Edit>> {
     let settings = read(root, SETTINGS)?;
     let new_settings = with_guard(settings.as_deref().unwrap_or_default())
         .with_context(|| format!("{SETTINGS} was not changed"))?;
@@ -57,36 +114,41 @@ pub fn install(root: &Path) -> Result<Vec<(&'static str, Change)>> {
     let skill = read(root, SKILL)?;
     let is_other = skill.as_ref().is_some_and(|text| !text.contains(OWN_SKILL));
     Ok(vec![
-        (SETTINGS, update(root, SETTINGS, settings, &new_settings)?),
+        Edit::new(SETTINGS, settings, new_settings),
         if is_other {
-            (SKILL, Change::KeptOther)
+            Edit::kept(SKILL)
         } else {
-            (SKILL, update(root, SKILL, skill, &skill_text())?)
+            Edit::new(SKILL, skill, skill_text())
         },
-        (AGENTS, update(root, AGENTS, agents, &new_agents)?),
+        Edit::new(AGENTS, agents, new_agents),
     ])
 }
 
-pub fn uninstall(root: &Path) -> Result<Vec<(&'static str, Change)>> {
-    let mut done = Vec::new();
+pub fn plan_uninstall(root: &Path) -> Result<Vec<Edit>> {
+    let mut plan = Vec::new();
     if let Some(old) = read(root, SETTINGS)? {
         let new = without_guard(&old).with_context(|| format!("{SETTINGS} was not changed"))?;
-        done.push((SETTINGS, update(root, SETTINGS, Some(old), &new)?));
+        plan.push(Edit::new(SETTINGS, Some(old), new));
     }
     if let Some(old) = read(root, SKILL)? {
-        if old.contains(OWN_SKILL) {
-            done.push((SKILL, update(root, SKILL, Some(old), "")?));
-            // Only goes away when it is empty.
-            let _ = fs::remove_dir(root.join(SKILL).parent().expect("it is in a folder"));
+        plan.push(if old.contains(OWN_SKILL) {
+            Edit::new(SKILL, Some(old), String::new())
         } else {
-            done.push((SKILL, Change::KeptOther));
-        }
+            Edit::kept(SKILL)
+        });
     }
     if let Some(old) = read(root, AGENTS)? {
         let new = without_section(&old);
-        done.push((AGENTS, update(root, AGENTS, Some(old), &new)?));
+        plan.push(Edit::new(AGENTS, Some(old), new));
     }
-    Ok(done)
+    Ok(plan)
+}
+
+/// Whether the settings of Claude Code in this repository start the guard.
+pub fn has_guard(root: &Path) -> bool {
+    let text = read(root, SETTINGS).ok().flatten().unwrap_or_default();
+    parse(&text)
+        .is_ok_and(|json| groups(&json).is_some_and(|(_, groups)| !guards(&groups).is_empty()))
 }
 
 /// The real place of a file. Many projects link `AGENTS.md` to `CLAUDE.md`;
@@ -121,21 +183,23 @@ fn read(root: &Path, name: &str) -> Result<Option<String>> {
     Ok(Some(text))
 }
 
-/// Writes the file when it is different, and deletes it when nothing is left.
-fn update(root: &Path, name: &str, old: Option<String>, new: &str) -> Result<Change> {
-    if old.as_deref() == Some(new) {
-        return Ok(Change::Unchanged);
-    }
+/// Writes the file, or deletes it when nothing is left.
+fn write(root: &Path, name: &str, new: &str) -> Result<()> {
     let path = locate(root, name)?;
     if new.trim().is_empty() {
         fs::remove_file(&path).with_context(|| format!("cannot delete {name}"))?;
-        return Ok(Change::Written);
+        // Folders only go away when they are empty.
+        for folder in Path::new(name).ancestors().skip(1) {
+            if folder.as_os_str().is_empty() || fs::remove_dir(root.join(folder)).is_err() {
+                break;
+            }
+        }
+        return Ok(());
     }
     let folder = path.parent().context("the file has no folder")?;
     fs::create_dir_all(folder).with_context(|| format!("cannot create {}", folder.display()))?;
-    let mode = fs::metadata(&path).map_or(0o644, |data| data.permissions().mode() & 0o7777);
-    files::replace(&path, new.as_bytes(), mode)?;
-    Ok(Change::Written)
+    let mode = files::mode(&path).unwrap_or(0o644);
+    files::replace(&path, new.as_bytes(), mode)
 }
 
 fn skill_text() -> String {

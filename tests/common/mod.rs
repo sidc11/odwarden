@@ -34,6 +34,8 @@ impl TestRepo {
         repo.git(&["init", "-q", "-b", "main"]);
         repo.git(&["config", "user.name", "Test"]);
         repo.git(&["config", "user.email", "test@example.com"]);
+        // It runs in the background after a commit, and would change files meanwhile.
+        repo.git(&["config", "maintenance.auto", "false"]);
         repo
     }
 

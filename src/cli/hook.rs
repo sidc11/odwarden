@@ -33,6 +33,7 @@ pub fn run(action: Action) -> Result<ExitCode> {
                         "Commits are now checked: {path}\nYour existing hook still runs first."
                     );
                 }
+                Installed::Unchanged => println!("Already installed: {path}"),
                 Installed::Refreshed => println!("Already installed, updated: {path}"),
             }
         }

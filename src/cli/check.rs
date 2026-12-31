@@ -9,7 +9,7 @@ use crate::report::Format;
 use crate::store::Store;
 
 use super::scan::{self, Done, Options, Step, scan};
-use super::{ScopeArgs, print};
+use super::{ScopeArgs, print, watch};
 
 /// The usual exit code after Ctrl+C. It is not 0, so a commit stops too.
 const STOPPED: u8 = 130;
@@ -32,6 +32,9 @@ pub struct Args {
     /// Print what happens as JSON lines, for the dashboard
     #[arg(long, hide = true)]
     progress: bool,
+    /// Started by `odwarden watch`: a commit of the same content waits for it
+    #[arg(long, hide = true)]
+    early: bool,
 }
 
 pub fn run(args: Args) -> Result<ExitCode> {
@@ -41,6 +44,15 @@ pub fn run(args: Args) -> Result<ExitCode> {
         print("OdWarden: passed (already checked by `odwarden commit`)\n")?;
         return Ok(ExitCode::SUCCESS);
     }
+    // Held until the end of the program.
+    let _early = if args.early {
+        Some(watch::Review::begin(&repo)?)
+    } else {
+        if matches!(scope, Scope::Staged) && !args.local {
+            watch::wait_for_review(&repo)?;
+        }
+        None
+    };
     let done = scan(
         repo,
         Options {

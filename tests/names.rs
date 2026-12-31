@@ -9,7 +9,11 @@ use std::fs;
 use common::TestRepo;
 
 /// Files of the pretended Odoo source, relative to `odoo_path`.
-const ODOO: [(&str, &str); 14] = [
+const ODOO: [(&str, &str); 15] = [
+    (
+        "odoo/release.py",
+        "version_info = (20, 0, 0, FINAL, 0, '')\n",
+    ),
     (
         "odoo/addons/base/__manifest__.py",
         "{'name': 'Base', 'data': ['data.xml']}",
@@ -670,11 +674,13 @@ fn nothing_is_claimed_without_the_odoo_source() {
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("odwarden.toml"),
-        format!("odoo_path = {odoo:?}\n"),
+        format!("odoo_path = {odoo:?}\n[ai]\nprovider = \"none\"\n"),
     )
     .unwrap();
     assert_eq!(findings(&repo), ["code.py:2 odoo/unknown-model"]);
-    assert_eq!(repo.odwarden(&["doctor"]).code, 0);
+    repo.odwarden(&["hook", "install"]);
+    let doctor = repo.odwarden(&["doctor"]);
+    assert_eq!(doctor.code, 0, "{}", doctor.text);
 }
 
 #[test]

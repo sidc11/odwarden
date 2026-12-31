@@ -222,13 +222,18 @@ fn hash(value: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-fn cache_file(name: &str) -> Option<PathBuf> {
+/// Everything in it can be made again.
+pub fn cache_folder() -> Option<PathBuf> {
     let absolute = |name: &str| {
         let path = PathBuf::from(std::env::var_os(name)?);
         path.is_absolute().then_some(path)
     };
     let folder = absolute("XDG_CACHE_HOME").or_else(|| Some(absolute("HOME")?.join(".cache")))?;
-    Some(folder.join(format!("odwarden/index/{:016x}.bin", hash(&name))))
+    Some(folder.join("odwarden"))
+}
+
+fn cache_file(name: &str) -> Option<PathBuf> {
+    Some(cache_folder()?.join(format!("index/{:016x}.bin", hash(&name))))
 }
 
 /// An unreadable or outdated file counts as empty.

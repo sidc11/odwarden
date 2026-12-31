@@ -1,6 +1,6 @@
 # Progress
 
-**Next: milestone 8**
+**Next: milestone 9**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Done |
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Done |
 | 7 | [Dashboard](docs/milestones/07-dashboard.md) | Done |
-| 8 | [Easy installation](docs/milestones/08-install.md) | Not started |
+| 8 | [Easy installation](docs/milestones/08-install.md) | Done |
 | 9 | [CI and deep checks](docs/milestones/09-ci-deep.md) | Not started |
 
 ## Decisions
@@ -182,6 +182,26 @@
 - Milestone 7: new dependencies: `axum`, `tokio`, `askama`, `syntect` (without C code), `getrandom`. htmx and uPlot are
   in `src/web/assets/vendor`.
 
+- Milestone 8: `init` writes paths of the computer only to the settings of the user, and never changes an
+  existing `odwarden.toml` of the project. A copy of Odoo inside the repository goes to the project settings.
+  It uses only a source of Odoo 20.0, looks at names and small files, and runs nothing.
+- Milestone 8: `init` does not install into a hooks folder outside the repository (`core.hooksPath`); it says how.
+  `uninstall` leaves such a hook too. `init --no-agents` leaves out the files for AI agents.
+- Milestone 8: `doctor` gives exit code 1 for every problem, also when Claude Code is missing and the AI is not
+  switched off. It asks Claude Code for its version, options and login, which uses no tokens.
+- Milestone 8: `watch` is a program that the user starts, not a service. It looks at the time of a few files four
+  times per second instead of using `notify`: no new library, and it works on every kind of disk.
+- Milestone 8: `watch` starts `odwarden check --early` (hidden). The hook does not trust `watch`: it checks again, and
+  the saved answers make it fast. While `watch` reviews the same content, the hook and `odwarden commit`
+  wait for it (a lock in `.git/odwarden/review.lock`), so that nothing is asked and paid twice.
+- Milestone 8: a stopped review stays in the record, because its tokens count for the daily limit.
+- Milestone 8: wheels only, no source package: Linux x86_64 and arm64, glibc 2.17 or newer. Zig is the C compiler
+  and linker, so that a local build and the one of the workflow are the same.
+- Milestone 8: the release workflow only builds and tests, unless a box is ticked: a draft release on GitHub, or PyPI
+  with a trusted publisher (no token). `gh` creates the tag when the owner publishes the draft.
+- Milestone 8: `THIRD-PARTY.txt` has the licences of all Rust libraries. `packaging/licences.py` writes it, CI
+  checks it, and it is in the packages and in About. No new library in this milestone.
+
 ## Open questions
 - When to make the repository public.
 
@@ -278,9 +298,20 @@
   slow down a commit noticeably: 20 large changed files of `sale` and `account` take 0.10 s with
   `--local`, and 0.11 s for the whole `git commit`.
 
+- 2026-12-31, milestone 8, program from the package, with `watch`: 20 of the largest files of `sale` and `account`
+  changed, index of Community and Enterprise, a fake AI that needs 5 s per question. After the finished
+  review (10 s with the 3 s of waiting) the whole `git commit` took 0.72 to 0.76 s in five runs, with no new question.
+- 2026-12-31, milestone 8: the packages (6.0 MB for x86_64, 5.8 MB for arm64) were installed and used in clean containers
+  without network: Debian 12 with `uv` and AlmaLinux 8 (glibc 2.28) with `pip`, arm64 emulated. `init` twice: the
+  second time no file changed, not even its time. `init` finds Odoo and Enterprise on this computer in 0.17 s.
+
 ## Known problems
-- About shows the licences of the bundled files, but not those of the Rust libraries. Milestone 8 has
-  "licence notices" and should add them before anything is published.
+- The release workflow was checked with `actionlint`, but never run: that is an owner step. The commands in it were
+  run on this computer. Runners for arm64 may cost money while the repository is private.
+- `odwarden watch` has to be started again after the computer was restarted, once per repository.
+- `init` finds Odoo only in usual places: folders above the repository, the home folder and `/opt`, with "odoo" in the
+  name, and in settings of Odoo servers. Otherwise use `--odoo`.
+- The picture and the links to files in the README do not work on the page of PyPI while the repository is private.
 - Without JavaScript, the theme choice, copy buttons, charts, search and code of large scans do not work.
 - The one-time link for the browser can be seen by other users of the computer while it is opened. If one
   of them is faster, the browser is refused; then use the printed link and start again.
@@ -359,5 +390,11 @@
   checks both. It also fills a database with 5,000 scans.
 - The fake AI program for tests is in `tests/common/ai.rs`.
 - A new rule or fact needs a text in `src/explain/texts.md`; a test fails without it.
+- `src/detect.rs` finds Odoo and modules, `src/cli/init.rs` makes a list of steps and then runs them. The hook
+  (`HookFile::plan`) and the agent files (`agents::plan_install`) can say what they will change.
+- `packaging/build.sh [x86_64|aarch64]` builds a package, `packaging/test.sh <wheel>` tests it in clean
+  containers (podman or docker; arm64 needs qemu), with `packaging/smoke.sh` inside.
+- After a change of `Cargo.lock`, run `packaging/licences.py`, or CI fails.
+- `tests/check.rs` measures time: do not run it at the same time as builds or other tests.
 - The files in `rulepacks/odoo-20` are made with
   `odwarden rules update --from <odoo> --to rulepacks/odoo-20`.

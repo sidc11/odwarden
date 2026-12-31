@@ -5,7 +5,7 @@
 //! it. Everything else is deleted.
 
 pub mod ask;
-mod claude_code;
+pub mod claude_code;
 mod context;
 mod process;
 pub mod prompt;

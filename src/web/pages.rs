@@ -968,6 +968,10 @@ async fn about(theme: Theme) -> Response {
                     include_str!("../../NOTICE").to_owned(),
                 ),
                 (
+                    "Rust libraries: MIT, Apache 2.0 and others",
+                    include_str!("../../THIRD-PARTY.txt").to_owned(),
+                ),
+                (
                     "Official Odoo rules: LGPLv3, Copyright Odoo S.A.",
                     pack.licence_text(),
                 ),

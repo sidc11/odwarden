@@ -5,6 +5,7 @@ mod ai;
 mod checks;
 mod cli;
 mod config;
+mod detect;
 mod diff;
 mod eval;
 mod explain;

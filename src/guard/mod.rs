@@ -109,7 +109,7 @@ fn odwarden(words: &[Option<String>]) -> Option<&'static str> {
     match words[..] {
         ["wrong", _, ..] if !has("--undo") => Some(USER_ONLY),
         ["undo", ..] if !has("--list") => Some(USER_ONLY),
-        ["hook" | "agents", "uninstall", ..] => Some(HOOK),
+        ["uninstall", ..] | ["hook" | "agents", "uninstall", ..] => Some(HOOK),
         _ => None,
     }
 }
@@ -365,6 +365,7 @@ mod tests {
             "echo > .git/hooks/pre-commit",
             "mv .git/hooks /tmp",
             "odwarden hook uninstall",
+            "odwarden uninstall --yes",
         ] {
             assert_eq!(decision(command), Decision::Stop(HOOK), "{command}");
         }

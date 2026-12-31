@@ -33,6 +33,17 @@ pub enum Installed {
     New,
     WithExisting,
     Refreshed,
+    /// It was installed already, in exactly this form.
+    Unchanged,
+}
+
+/// What [`HookFile::install`] will write.
+pub struct Plan {
+    pub kind: Installed,
+    content: Vec<u8>,
+    mode: u32,
+    /// The existing hook gets another name first.
+    renames: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -98,21 +109,22 @@ impl HookFile {
         })
     }
 
-    pub fn install(&self, program: &Path, allow_shared: bool) -> Result<Installed> {
-        if self.is_shared && !allow_shared {
-            bail!(
-                "Git uses a hooks folder outside this repository (core.hooksPath): {}\nEvery \
-                 repository that uses it would be checked. Run `odwarden hook install --shared` \
-                 if you want that",
-                self.path.parent().unwrap_or(&self.path).display()
-            );
-        }
+    /// Whether other repositories may use the same hooks folder.
+    pub fn is_shared(&self) -> bool {
+        self.is_shared
+    }
+
+    /// Decides what to do, without changing anything.
+    pub fn plan(&self, program: &Path) -> Result<Plan> {
+        let plan = |kind, content, mode, renames| Plan {
+            kind,
+            content,
+            mode,
+            renames,
+        };
         let Some(content) = self.read()? else {
-            let folder = self.path.parent().context("the hook has no folder")?;
-            fs::create_dir_all(folder)
-                .with_context(|| format!("cannot create {}", folder.display()))?;
-            self.write(&script(program, Existing::None), 0o755)?;
-            return Ok(Installed::New);
+            let own = script(program, Existing::None);
+            return Ok(plan(Installed::New, own, 0o755, false));
         };
         if let Some((before, after)) = split(&content) {
             let existing = if !is_only_ours(before, after) {
@@ -123,31 +135,60 @@ impl HookFile {
                 Existing::None
             };
             let updated = [before, &block(program, existing), after].concat();
-            self.write(&updated, self.mode()? | 0o100)?;
-            return Ok(Installed::Refreshed);
+            let mode = self.mode()?;
+            let kind = if updated == content && mode & 0o100 != 0 {
+                Installed::Unchanged
+            } else {
+                Installed::Refreshed
+            };
+            return Ok(plan(kind, updated, mode | 0o100, false));
         }
         let (shebang, body) = content.split_at(first_line(&content).len());
         if is_executable(&self.path) && has_shell_shebang(&content) && !body.is_empty() {
             let updated = [shebang, &block(program, Existing::Inline), body].concat();
-            self.write(&updated, self.mode()?)?;
-        } else {
+            return Ok(plan(Installed::WithExisting, updated, self.mode()?, false));
+        }
+        let original = self.original();
+        if original.symlink_metadata().is_ok() {
+            bail!(
+                "an older saved hook is in the way: {}\nCheck it, then move or delete it and \
+                 install again",
+                original.display()
+            );
+        }
+        let own = script(program, Existing::Renamed);
+        Ok(plan(Installed::WithExisting, own, 0o755, true))
+    }
+
+    pub fn install(&self, program: &Path, allow_shared: bool) -> Result<Installed> {
+        if self.is_shared && !allow_shared {
+            bail!(
+                "Git uses a hooks folder outside this repository (core.hooksPath): {}\nEvery \
+                 repository that uses it would be checked. Run `odwarden hook install --shared` \
+                 if you want that",
+                self.path.parent().unwrap_or(&self.path).display()
+            );
+        }
+        let plan = self.plan(program)?;
+        if plan.kind == Installed::Unchanged {
+            return Ok(plan.kind);
+        }
+        let folder = self.path.parent().context("the hook has no folder")?;
+        fs::create_dir_all(folder)
+            .with_context(|| format!("cannot create {}", folder.display()))?;
+        if plan.renames {
             let original = self.original();
-            if original.symlink_metadata().is_ok() {
-                bail!(
-                    "an older saved hook is in the way: {}\nCheck it, then move or delete it and \
-                     install again",
-                    original.display()
-                );
-            }
             fs::rename(&self.path, &original)
                 .with_context(|| format!("cannot rename {}", self.path.display()))?;
-            if let Err(error) = self.write(&script(program, Existing::Renamed), 0o755) {
+            if let Err(error) = self.write(&plan.content, plan.mode) {
                 // Never leave the repository without the user's own hook.
                 let _ = fs::rename(&original, &self.path);
                 return Err(error);
             }
+        } else {
+            self.write(&plan.content, plan.mode)?;
         }
-        Ok(Installed::WithExisting)
+        Ok(plan.kind)
     }
 
     /// Returns `false` when there was nothing to remove.

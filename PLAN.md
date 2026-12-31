@@ -233,7 +233,7 @@ Started with `odwarden dashboard`; available only on this computer.
 | Dashboard | axum + askama templates + htmx, embedded in the program | No Node.js, no separate frontend build |
 | Dashboard charts | uPlot | Small and fast |
 | Code colours | syntect | Done in Rust, no JavaScript needed |
-| File watching | notify | Uses Linux inotify |
+| File watching | A look at the files of Git four times per second | Only a few files matter, so no library is needed |
 | Settings | `odwarden.toml` | Readable, shared with the team through Git |
 | Installation | PyPI wheels built with maturin | Odoo developers already have Python tools; Rust is not needed |
 
@@ -291,6 +291,7 @@ odwarden/
     web/                dashboard, templates
   evaluation/           changes with and without problems, for `odwarden eval`
   rulepacks/odoo-20/    official skills + licence + source commit
+  packaging/            builds and tests the Linux packages
   tests/fixtures/       good and bad Odoo code samples
 ```
 

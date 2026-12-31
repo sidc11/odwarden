@@ -11,6 +11,8 @@ pub mod registry;
 mod store;
 pub mod suggest;
 
+pub use store::cache_folder;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
