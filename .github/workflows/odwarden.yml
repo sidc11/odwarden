@@ -1,0 +1,32 @@
+# The example for users (examples/ci/github.yml), without the AI review. It uses
+# the published version, not the code of the pull request.
+name: OdWarden
+
+# Never use `pull_request_target`: it gives secrets to code from forks.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  odwarden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all commits, to find where the branch started
+          persist-credentials: false
+      - run: git clone --quiet --depth 1 --branch 20.0 https://github.com/odoo/odoo.git "$RUNNER_TEMP/odoo"
+      - run: pipx install odwarden
+      - run: |
+          mkdir -p ~/.config/odwarden
+          cat > ~/.config/odwarden/odwarden.toml <<END
+          odoo_path = "$RUNNER_TEMP/odoo"
+          [ai]
+          provider = "none"
+          END
+      - run: odwarden check --base "origin/$BASE" --format github
+        env:
+          BASE: ${{ github.base_ref }}
