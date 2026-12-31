@@ -271,6 +271,7 @@ kept in `~/.cache/odwarden`, and later only changed files are read again.
 
 ## More
 
+- [User manual](docs/manual/README.md): step by step, with pictures
 - [Privacy](docs/privacy.md): what is sent, what is saved, and how to delete it
 - [Plan](PLAN.md)
 - [Progress](PROGRESS.md)
