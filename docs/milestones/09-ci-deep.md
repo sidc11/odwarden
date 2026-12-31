@@ -22,7 +22,7 @@
 
 ## Owner steps
 - [ ] Add an API key as a CI secret and try the provider with real calls.
-- [ ] Make the check required on GitHub and confirm that a pull request with a
+- [x] Make the check required on GitHub and confirm that a pull request with a
       blocker cannot be merged.
 
 ## Later
