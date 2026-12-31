@@ -1,10 +1,10 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/odwarden-wordmark-dark.svg"><img src="assets/logo/odwarden-wordmark.svg" alt="OdWarden" width="320"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sidc11/odwarden/main/assets/logo/odwarden-wordmark-dark.svg"><img src="https://raw.githubusercontent.com/sidc11/odwarden/main/assets/logo/odwarden-wordmark.svg" alt="OdWarden" width="320"></picture>
 
 Checks Odoo code before it is committed, and reports only confirmed problems.
 
 **Platform:** Linux only.
 
-**Status:** in development. Everything below works; the first version is not published yet.
+**Status:** version 0.1.0, the first public version.
 
 ```
 $ git commit -m "Show the email of the customer"
@@ -35,7 +35,7 @@ You need Linux (x86_64 or arm64), Git, the source code of Odoo 20 to check names
 [Claude Code](https://code.claude.com/docs) for the AI review. Without the last two, the other
 checks still work.
 
-Until the first version is published, build it from this repository: `cargo install --path .` with
+To build it from the source code instead, use `cargo install --path .` in this repository with
 [Rust](https://rustup.rs) 1.98 or newer, or `packaging/build.sh` with Rust and
 [uv](https://docs.astral.sh/uv/), then `uv tool install target/package/*.whl`.
 
@@ -81,7 +81,7 @@ Everything else is deleted. It is not shown as a warning, saved as a problem or 
 A confirmed blocker stops the commit. The same staged code gives the same answer again,
 from a cache, without using tokens.
 
-In our [evaluation set](evaluation) of 44 small changes, Sonnet found 22 of 23 serious problems
+In our [evaluation set](https://github.com/sidc11/odwarden/tree/main/evaluation) of 44 small changes, Sonnet found 22 of 23 serious problems
 and reported nothing wrong, in about 16 seconds per change. That set is small, so the AI can
 still be wrong in your code. `odwarden wrong <id>` removes such a finding from all scans of
 the project. It is not reported again until somebody changes that code, and it is an
@@ -149,8 +149,8 @@ keep_prompts_days = 30
 
 ## Check pull requests
 
-A hook can be skipped, a check in CI cannot. Copy [the example for GitHub](examples/ci/github.yml) or
-[for GitLab](examples/ci/gitlab.yml). It checks all commits of the branch with
+A hook can be skipped, a check in CI cannot. Copy [the example for GitHub](https://github.com/sidc11/odwarden/blob/main/examples/ci/github.yml) or
+[for GitLab](https://github.com/sidc11/odwarden/blob/main/examples/ci/gitlab.yml). It checks all commits of the branch with
 `odwarden check --base`, and shows problems on the changed lines. Then make the check required
 in the settings of your repository. A pull request can also change `odwarden.toml` or the workflow
 itself, so let somebody approve changes to these files, for example with `CODEOWNERS`.
@@ -198,7 +198,7 @@ odoo_conf = "~/odoo/20/odoo.conf"          # only its connection to PostgreSQL i
 ## Commit messages
 
 `odwarden hook install --message` also checks that a commit message has
-[the format of Odoo](rulepacks/odoo-20/skills/odoo-git/SKILL.md): `[FIX] sale: keep the discount`, an empty
+[the format of Odoo](https://github.com/sidc11/odwarden/blob/main/rulepacks/odoo-20/skills/odoo-git/SKILL.md): `[FIX] sale: keep the discount`, an empty
 line, and why the change is made. `odwarden message suggest "keep the discount"` writes the tag and the
 module for what is staged. It uses no AI and leaves the reason to you.
 
@@ -271,13 +271,13 @@ kept in `~/.cache/odwarden`, and later only changed files are read again.
 
 ## More
 
-- [User manual](docs/manual/README.md): step by step, with pictures
-- [Privacy](docs/privacy.md): what is sent, what is saved, and how to delete it
-- [Plan](PLAN.md)
-- [Progress](PROGRESS.md)
-- [Design preview](design/preview.html) (download and open in a browser)
+- [User manual](https://github.com/sidc11/odwarden/blob/main/docs/manual/README.md): step by step, with pictures
+- [Privacy](https://github.com/sidc11/odwarden/blob/main/docs/privacy.md): what is sent, what is saved, and how to delete it
+- [Plan](https://github.com/sidc11/odwarden/blob/main/PLAN.md)
+- [Progress](https://github.com/sidc11/odwarden/blob/main/PROGRESS.md)
+- [Design preview](https://github.com/sidc11/odwarden/blob/main/design/preview.html) (download and open in a browser)
 
-Released under the [Apache License 2.0](LICENSE). The rules in
-[rulepacks/odoo-20](rulepacks/odoo-20) are unmodified files from Odoo, Copyright Odoo S.A.,
-under the [LGPLv3](rulepacks/odoo-20/LICENSE); see [NOTICE](NOTICE). The licences of
-the Rust libraries in the program are in [THIRD-PARTY.txt](THIRD-PARTY.txt). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.
+Released under the [Apache License 2.0](https://github.com/sidc11/odwarden/blob/main/LICENSE). The rules in
+[rulepacks/odoo-20](https://github.com/sidc11/odwarden/tree/main/rulepacks/odoo-20) are unmodified files from Odoo, Copyright Odoo S.A.,
+under the [LGPLv3](https://github.com/sidc11/odwarden/blob/main/rulepacks/odoo-20/LICENSE); see [NOTICE](https://github.com/sidc11/odwarden/blob/main/NOTICE). The licences of
+the Rust libraries in the program are in [THIRD-PARTY.txt](https://github.com/sidc11/odwarden/blob/main/THIRD-PARTY.txt). Developed by [Siddharth Chaudhari](https://github.com/sidc11). Not affiliated with Odoo S.A.

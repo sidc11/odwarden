@@ -41,18 +41,14 @@ Without the last two, the other checks still work.
 
 ## 2. Install
 
-The first version is not published yet. Until then, build it from the source code with
-[Rust](https://rustup.rs) 1.98 or newer. In the folder of the OdWarden repository:
-
-```
-cargo install --path .
-```
-
-After the first version is published, this is enough:
+With [uv](https://docs.astral.sh/uv/) or pipx:
 
 ```
 uv tool install odwarden      # or: pipx install odwarden
 ```
+
+To build it from the source code instead, you need [Rust](https://rustup.rs) 1.98 or newer. In the folder of the
+OdWarden repository, run `cargo install --path .`.
 
 Check that it works with `odwarden --version`.
 
@@ -343,7 +339,7 @@ It runs the code of the module with your rights, so use it only with code that y
 A hook on your computer can be skipped. A required check in CI cannot.
 
 1. Copy the example for [GitHub](../../examples/ci/github.yml) or [GitLab](../../examples/ci/gitlab.yml) into your
-   repository. The examples install OdWarden from PyPI, so they work after the first version is published.
+   repository.
 2. Make the check required in the settings of your repository.
 3. Let somebody approve changes to `odwarden.toml` and to the workflow file, because a pull request can change
    them too.

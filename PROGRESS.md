@@ -351,7 +351,8 @@
 - `odwarden watch` has to be started again after the computer was restarted, once per repository.
 - `init` finds Odoo only in usual places: folders above the repository, the home folder and `/opt`, with "odoo" in the
   name, and in settings of Odoo servers. Otherwise use `--odoo`.
-- The picture and the links to files in the README do not work on the page of PyPI while the repository is private.
+- The README uses full links to GitHub, because PyPI does not resolve relative ones. The picture shows only when the
+  repository is public.
 - Without JavaScript, the theme choice, copy buttons, charts, search and code of large scans do not work.
 - The one-time link for the browser can be seen by other users of the computer while it is opened. If one
   of them is faster, the browser is refused; then use the printed link and start again.
