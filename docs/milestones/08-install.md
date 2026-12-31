@@ -23,4 +23,4 @@ a few minutes.
 ## Owner steps
 - [x] Decide to make the repository public.
 - [x] Run the release workflow and check the Linux packages.
-- [ ] Set up PyPI publishing and publish the first version.
+- [x] Set up PyPI publishing and publish the first version.

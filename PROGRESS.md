@@ -1,6 +1,6 @@
 # Progress
 
-**Next: nothing planned. Ideas are under "Later" in milestone 9; the owner steps are open.**
+**Next: nothing planned. Version 0.1.0 is on PyPI. Ideas are under "Later" in milestone 9; its owner steps are open.**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -340,14 +340,16 @@
 ## Known problems
 - The API provider was never used with a real key (owner step). Its prices are in `src/ai/claude_api.rs` and need an
   update for new models. The spending limit is an estimate from them; one token for two bytes is assumed.
-- The examples for CI install `odwarden` from PyPI, which works only after the first version is published. They
-  were run locally, not in GitHub or GitLab.
+- The examples for CI were run locally, not in GitHub or GitLab.
 - A pull request can change `odwarden.toml` or the workflow itself; people must approve that (README).
 - If `odwarden try` itself is killed with `kill -9`, its database `odwarden_test_...` stays.
 - `try` runs the code of the module with the rights of the user. It is not a sandbox.
 - `stable_policy` does not see a changed meaning of a method, changed `store` in a parent, or a removed model.
 - The release workflow ran on GitHub on 2026-12-31 without publishing: the packages for x86_64 and arm64 passed in
-  Debian 12 and AlmaLinux 8, arm64 on a real arm64 machine. The draft release and PyPI jobs have not run yet.
+  Debian 12 and AlmaLinux 8, arm64 on a real arm64 machine. The PyPI job
+  published 0.1.0 the same day, and `uv tool install odwarden` was checked on x86_64. The draft release job has not
+  run: the draft for 0.1.0 was made by hand from the packages of that run, so that its wheels are those on PyPI.
+- A version can be uploaded to PyPI only once: raise it in `Cargo.toml` before the next release.
 - `odwarden watch` has to be started again after the computer was restarted, once per repository.
 - `init` finds Odoo only in usual places: folders above the repository, the home folder and `/opt`, with "odoo" in the
   name, and in settings of Odoo servers. Otherwise use `--odoo`.
