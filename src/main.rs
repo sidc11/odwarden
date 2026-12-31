@@ -5,6 +5,7 @@ mod ai;
 mod checks;
 mod cli;
 mod config;
+mod diff;
 mod eval;
 mod explain;
 mod files;
@@ -18,6 +19,7 @@ mod restore;
 mod rules;
 mod store;
 mod summary;
+mod web;
 
 use std::process::ExitCode;
 

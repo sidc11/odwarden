@@ -14,6 +14,7 @@ use crate::ai::provider::Provider;
 use crate::ai::{self, ClaudeCode, Known, Plan, Review, Setup, Status};
 use crate::checks::{self, hints, names};
 use crate::config::{Config, OnAiError, ProviderKind};
+use crate::diff;
 use crate::files;
 use crate::finding::{Finding, Source};
 use crate::git::Repo;
@@ -44,6 +45,18 @@ pub struct Options {
     pub record: bool,
     /// See [`content_key`].
     pub content_key: Option<String>,
+    /// Told what the scan is doing.
+    pub progress: Box<dyn Fn(Step) + Sync>,
+}
+
+/// What a scan is doing, for the dashboard.
+pub enum Step<'a> {
+    Local,
+    Ask {
+        check: &'a str,
+        done: usize,
+        total: usize,
+    },
 }
 
 impl Options {
@@ -56,6 +69,7 @@ impl Options {
             full: false,
             record: true,
             content_key: None,
+            progress: Box::new(|_| {}),
         }
     }
 }
@@ -88,7 +102,11 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         full,
         record,
         content_key,
+        progress,
     } = options;
+    progress(Step::Local);
+    // Then the whole content is under review, and not a change.
+    let whole = matches!(scope, Scope::Files(_) | Scope::Module(_));
     let repo = Arc::new(repo);
     let (config, mut notices) = Config::load(&repo.root)?;
     let config = Arc::new(config);
@@ -146,7 +164,17 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
             } else {
                 let claude = ClaudeCode::new(program())?;
                 provider = Some(claude.name());
-                let done = ask(plan, &files, &claude, &config, &pack, &known, &store, &stop);
+                let done = ask(
+                    plan,
+                    &files,
+                    &claude,
+                    &config,
+                    &pack,
+                    &known,
+                    &store,
+                    &stop,
+                    &|check, done, total| progress(Step::Ask { check, done, total }),
+                );
                 for finding in done.findings {
                     let file = files.iter().find(|file| file.path == finding.file);
                     outcome.add(finding, file.expect("only files under review"));
@@ -163,7 +191,7 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
     let blocked = blocks(&config, &outcome.findings, &review);
     let report = Report {
         version: 2,
-        scope: scope_name,
+        scope: scope_name.to_owned(),
         blocked: blocked || stopped,
         files_checked: files.len(),
         duration_ms: start.elapsed().as_millis(),
@@ -172,6 +200,15 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         notices,
         ai: review,
     };
+    let diffs = if record {
+        diff::of(&files, whole, |file| {
+            let own = report.findings.iter().filter(|f| f.file == file.path);
+            own.map(|finding| finding.line).collect()
+        })
+    } else {
+        Vec::new()
+    };
+    let user = (record && !report.exceptions.is_empty()).then(|| repo.user());
     let scan = Scan {
         project: &repo.root,
         started_ms: i64::try_from(now.as_millis())?,
@@ -180,6 +217,8 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         branch: repo.branch(),
         head: repo.head(),
         blocked: report.blocked,
+        stopped,
+        block_on: &config.policy.block_on,
         files_checked: files.len(),
         ai_status: report.ai.status.name(),
         ai_reason: report.ai.reason.as_deref(),
@@ -188,8 +227,13 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         rule_pack: &pack.version(),
         content_key: content_key.as_deref(),
         findings: &report.findings,
+        exceptions: &report.exceptions,
+        user: user.flatten(),
+        notices: &report.notices,
+        files: &diffs,
         calls: &calls,
         learned: &learned,
+        keep_prompts_days: config.storage.keep_prompts_days.get(),
     };
     let mut id = None;
     if record {
@@ -274,6 +318,7 @@ fn ask(
     known: &Known,
     store: &Result<Store>,
     stop: &Arc<AtomicBool>,
+    progress: ai::Progress,
 ) -> ai::Outcome {
     let used = match (config.ai.daily_token_limit, store) {
         (None, _) => 0,
@@ -296,6 +341,7 @@ fn ask(
         memory: &|key| store.as_ref().ok()?.answer(key),
         used_today: used,
         stop,
+        progress,
     };
     let outcome = ai::review(plan, files, &setup);
     finished.store(true, Ordering::Relaxed);

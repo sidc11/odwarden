@@ -23,7 +23,7 @@ pub enum Pass {
 impl Pass {
     pub const ALL: [Self; 3] = [Self::Security, Self::Performance, Self::Guidelines];
 
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Security => "security",
             Self::Performance => "performance",

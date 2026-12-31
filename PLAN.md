@@ -214,7 +214,7 @@ Started with `odwarden dashboard`; available only on this computer.
 | Scans | Filter by project, branch, date, result |
 | Scan details | Diff with findings on their lines, duration, model, rule version |
 | AI calls | Per check type: full prompt, full response, input/output/cache tokens, cost, time |
-| Exceptions | Every ignored finding, who added it and why |
+| Exceptions | Every ignored finding, who first scanned it and why |
 
 - Cost is the list-price estimate reported by Claude Code. On a subscription it
   is not an actual charge, but usage still counts toward the plan's limits.

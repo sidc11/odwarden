@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Exceptions</h1>
+<p>Findings that somebody accepted in the code with a comment such as <code>odwarden: ignore[rule] reason</code>. They do not block a commit. <a href="/help#exceptions">How exceptions work</a></p>
+{% if ignored.is_empty() %}<p class="box">No scan has seen an exception yet.</p>{% else %}
+<div class="wrap" tabindex="0" role="region" aria-label="Exceptions"><table><thead><tr><th>Rule</th><th>Place</th><th>Reason</th><th>Project</th><th>First scanned by</th><th>First seen</th><th>Last seen</th></tr></thead><tbody>
+{% for one in ignored %}<tr><td>{{ one.rule }}</td><td class="long">{{ one.file }}:{{ one.line }}</td><td class="long">{{ one.reason }}</td><td>{{ text::project(&one.project) }}</td><td>{{ one.user.as_deref().unwrap_or("unknown") }}</td><td>{{ one.first }}</td><td><a href="/scans/{{ one.last_scan }}">{{ one.last }}</a></td></tr>
+{% endfor %}</tbody></table></div>
+{% endif %}
+{% endblock %}

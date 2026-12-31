@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ text::check(&call.row.check) }}</h1>
+<p class="muted">AI call of <a href="/scans/{{ call.row.scan }}">scan {{ call.row.scan }}</a> in {{ text::project(&call.row.project) }}</p>
+<div class="box"><dl>
+<dt>Started</dt><dd>{{ call.row.time }}</dd>
+<dt>Time</dt><dd>{{ text::duration(call.row.duration_ms) }}</dd>
+<dt>Model</dt><dd>{{ call.model.as_deref().unwrap_or("unknown") }}</dd>
+<dt>Status</dt><dd>{{ call.row.status.replace('_', " ") }}{% if let Some(error) = call.error %}: {{ error }}{% endif %}</dd>
+<dt>Input tokens</dt><dd>{{ text::number(call.row.input + call.row.cache_write) }}, of which {{ text::number(call.row.cache_write) }} were written to the cache</dd>
+<dt>Tokens from cache</dt><dd>{{ text::number(call.row.cache_read) }}</dd>
+<dt>Output tokens</dt><dd>{{ text::number(call.row.output) }}</dd>
+<dt>List-price estimate</dt><dd>{{ text::cost(call.row.cost) }}</dd>
+</dl></div>
+{% if call.texts_deleted %}
+<p>The prompt and the response were deleted because they are old. <a href="/help#delete-prompts">How long they are kept</a></p>
+{% else %}
+<p>These are the unchanged texts. Answers of the AI are not confirmed problems: only what passed every step is shown in the <a href="/scans/{{ call.row.scan }}">scan</a>.</p>
+<h2>Raw response</h2>
+<div class="wrap"><pre class="text" id="response" tabindex="0" role="region" aria-label="Raw response">{{ call.response }}</pre></div>
+<h2>Raw prompt</h2>
+<div class="wrap"><pre class="text" id="prompt" tabindex="0" role="region" aria-label="Raw prompt">{{ call.prompt }}</pre></div>
+<h2>Instructions and rules</h2>
+<details><summary>Show the text that was sent before the prompt</summary><pre class="text" id="system" tabindex="0" role="region" aria-label="Instructions and rules">{{ call.system }}</pre></details>
+{% endif %}
+{% endblock %}

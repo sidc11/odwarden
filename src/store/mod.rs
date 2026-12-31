@@ -1,6 +1,8 @@
 //! The record of every scan, in one SQLite file that only the user can read. It
 //! holds prompts, and so private source code, and never leaves the computer.
 
+pub mod read;
+
 use std::fs::{DirBuilder, OpenOptions};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -12,11 +14,13 @@ use serde_json::Value;
 
 use crate::ai::Call;
 use crate::checks::secrets::redact;
-use crate::finding::Finding;
+use crate::diff::FileDiff;
+use crate::finding::{Finding, Severity};
+use crate::policy::exceptions::Exception;
 use crate::rules::data_folder;
 
 /// One entry per version of the layout. Entries are only ever added.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     "
     CREATE TABLE projects (
         id INTEGER PRIMARY KEY,
@@ -109,6 +113,44 @@ const MIGRATIONS: [&str; 3] = [
     -- What was checked, so that the commit hook can recognize it.
     ALTER TABLE scans ADD COLUMN content_key TEXT;
 ",
+    "
+    -- For the dashboard.
+    ALTER TABLE scans ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE scans ADD COLUMN block_on TEXT NOT NULL DEFAULT 'blocker';
+    ALTER TABLE scans ADD COLUMN notices TEXT NOT NULL DEFAULT '[]';
+    CREATE INDEX scans_by_start ON scans (started_ms);
+    CREATE TABLE exceptions (
+        id INTEGER PRIMARY KEY,
+        scan_id INTEGER NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+        rule TEXT NOT NULL,
+        file TEXT NOT NULL,
+        line INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        user TEXT
+    );
+    CREATE INDEX exceptions_by_scan ON exceptions (scan_id);
+    -- The changes, as in `git diff`.
+    CREATE TABLE scan_files (
+        id INTEGER PRIMARY KEY,
+        scan_id INTEGER NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        old_path TEXT,
+        note TEXT,
+        code TEXT NOT NULL
+    );
+    CREATE INDEX scan_files_by_scan ON scan_files (scan_id);
+    -- Prompt and response were deleted because they are old.
+    ALTER TABLE ai_calls ADD COLUMN texts_deleted INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX ai_calls_with_texts ON ai_calls (started_ms) WHERE NOT texts_deleted;
+    CREATE INDEX findings_with_code ON findings (scan_id) WHERE code IS NOT NULL;
+    -- With all numbers, so that totals never read the long texts.
+    DROP INDEX ai_calls_by_time;
+    CREATE INDEX ai_calls_by_time ON ai_calls (started_ms, scan_id, check_type, status,
+        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd);
+    DROP INDEX ai_calls_by_scan;
+    CREATE INDEX ai_calls_by_scan ON ai_calls (scan_id, input_tokens, output_tokens,
+        cache_write_tokens);
+",
 ];
 
 /// Saved answers that nobody needed for this long are deleted.
@@ -127,6 +169,9 @@ pub struct Scan<'a> {
     pub branch: Option<String>,
     pub head: Option<String>,
     pub blocked: bool,
+    pub stopped: bool,
+    /// Severities that stop a commit.
+    pub block_on: &'a [Severity],
     pub files_checked: usize,
     pub ai_status: &'a str,
     pub ai_reason: Option<&'a str>,
@@ -136,9 +181,15 @@ pub struct Scan<'a> {
     /// Recognizes the same staged content again. Only for `odwarden commit`.
     pub content_key: Option<&'a str>,
     pub findings: &'a [Finding],
+    pub exceptions: &'a [Exception],
+    /// Who ran the scan. Only needed when there are exceptions.
+    pub user: Option<String>,
+    pub notices: &'a [String],
+    pub files: &'a [FileDiff],
     pub calls: &'a [Call],
     /// Answers to keep, by key.
     pub learned: &'a [(String, Value)],
+    pub keep_prompts_days: u32,
 }
 
 /// A finding that the user marked as wrong.
@@ -178,6 +229,23 @@ pub struct Total {
     pub cost: f64,
 }
 
+impl Total {
+    pub fn sum(rows: &[Self]) -> Self {
+        let mut sum = Self {
+            name: "Total".to_owned(),
+            ..Self::default()
+        };
+        for row in rows {
+            sum.calls += row.calls;
+            sum.input += row.input;
+            sum.cached += row.cached;
+            sum.output += row.output;
+            sum.cost += row.cost;
+        }
+        sum
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum GroupBy {
     Day,
@@ -213,6 +281,8 @@ impl Store {
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
+        // Deleted code is really overwritten.
+        connection.pragma_update(None, "secure_delete", true)?;
         migrate(&mut connection)?;
         Ok(Self { connection })
     }
@@ -229,9 +299,9 @@ impl Store {
         transaction.execute(
             "INSERT INTO scans (project_id, started_ms, duration_ms, scope, branch, head, blocked,
                  files_checked, ai_status, ai_reason, provider, model, rule_pack, program_version,
-                 content_key)
+                 content_key, stopped, block_on, notices)
              VALUES ((SELECT id FROM projects WHERE path = ?1),
-                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 project,
                 scan.started_ms,
@@ -248,6 +318,13 @@ impl Store {
                 scan.rule_pack,
                 env!("CARGO_PKG_VERSION"),
                 scan.content_key,
+                scan.stopped,
+                scan.block_on
+                    .iter()
+                    .map(|s| s.name())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                redact(&serde_json::to_string(scan.notices)?),
             ],
         )?;
         let id = transaction.last_insert_rowid();
@@ -270,6 +347,27 @@ impl Store {
                     finding.rule_url,
                     finding.code.as_deref().map(redact),
                 ],
+            )?;
+        }
+        for exception in scan.exceptions {
+            transaction.execute(
+                "INSERT INTO exceptions (scan_id, rule, file, line, reason, user)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    id,
+                    exception.rule,
+                    redact(&exception.file.to_string_lossy()),
+                    exception.line,
+                    redact(&exception.reason),
+                    scan.user.as_deref().map(redact),
+                ],
+            )?;
+        }
+        for file in scan.files {
+            transaction.execute(
+                "INSERT INTO scan_files (scan_id, path, old_path, note, code)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, file.path, file.old_path, file.note, file.code],
             )?;
         }
         for call in scan.calls {
@@ -312,6 +410,7 @@ impl Store {
             "DELETE FROM ai_cache WHERE used_ms < 1000 * unixepoch('now', ?1)",
             [format!("-{CACHE_DAYS} days")],
         )?;
+        delete_old_texts(&transaction, scan.keep_prompts_days)?;
         transaction.commit()?;
         Ok(id)
     }
@@ -409,14 +508,45 @@ impl Store {
              WHERE p.path = ?1 AND f.fingerprint = ?2 ORDER BY f.id DESC LIMIT 1",
             params![project, id, reason.map(redact)],
         )?;
+        let scans: Vec<i64> = transaction
+            .prepare(
+                "DELETE FROM findings WHERE fingerprint = ?2 AND scan_id IN (
+                     SELECT s.id FROM scans s JOIN projects p ON p.id = s.project_id
+                     WHERE p.path = ?1)
+                 RETURNING scan_id",
+            )?
+            .query_map(params![project, id], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        // A scan that only stopped because of it did not block after all. The key
+        // goes too, so that the commit hook never relies on this.
         transaction.execute(
-            "DELETE FROM findings WHERE fingerprint = ?2 AND scan_id IN (
-                 SELECT s.id FROM scans s JOIN projects p ON p.id = s.project_id
-                 WHERE p.path = ?1)",
-            params![project, id],
+            "UPDATE scans SET blocked = 0, content_key = NULL
+             WHERE id IN (SELECT value FROM json_each(?1)) AND blocked AND NOT stopped
+                 AND ai_status <> 'incomplete'
+                 AND NOT EXISTS (SELECT 1 FROM findings f WHERE f.scan_id = scans.id
+                     AND instr(scans.block_on, f.severity) > 0)",
+            [serde_json::to_string(&scans)?],
         )?;
         transaction.commit()?;
         Ok(added > 0)
+    }
+
+    /// Deletes prompts, answers and code that are older than this. All numbers stay.
+    pub fn delete_old_texts(&mut self, days: u32) -> Result<()> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        delete_old_texts(&transaction, days)?;
+        Ok(transaction.commit()?)
+    }
+
+    /// Makes a project known before its first scan.
+    pub fn add_project(&self, path: &Path) -> Result<()> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO projects (path) VALUES (?1)",
+            [path.to_string_lossy()],
+        )?;
+        Ok(())
     }
 
     /// Takes the mark away. Returns false when there was none.
@@ -475,6 +605,34 @@ impl Store {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+fn delete_old_texts(connection: &Connection, days: u32) -> Result<()> {
+    let since = format!("-{days} days");
+    let deleted = connection.execute(
+        "UPDATE ai_calls SET prompt = '', response = '', texts_deleted = 1
+         WHERE started_ms < 1000 * unixepoch('now', ?1) AND NOT texts_deleted",
+        [&since],
+    )?;
+    for sql in [
+        "DELETE FROM scan_files WHERE scan_id IN (
+             SELECT id FROM scans WHERE started_ms < 1000 * unixepoch('now', ?1))",
+        "UPDATE findings SET code = NULL WHERE code IS NOT NULL AND scan_id IN (
+             SELECT id FROM scans WHERE started_ms < 1000 * unixepoch('now', ?1))",
+    ] {
+        connection.execute(sql, [&since])?;
+    }
+    if deleted > 0 {
+        // Rules that no other call used.
+        connection.execute_batch(
+            "INSERT OR IGNORE INTO system_prompts (text) VALUES ('');
+             UPDATE ai_calls SET system_prompt_id = (SELECT id FROM system_prompts WHERE text = '')
+             WHERE texts_deleted;
+             DELETE FROM system_prompts WHERE text <> ''
+                 AND id NOT IN (SELECT system_prompt_id FROM ai_calls);",
+        )?;
+    }
+    Ok(())
 }
 
 fn migrate(connection: &mut Connection) -> Result<()> {
@@ -543,6 +701,8 @@ mod tests {
             branch: None,
             head: None,
             blocked: false,
+            stopped: false,
+            block_on: &[Severity::Blocker],
             files_checked: 1,
             ai_status: "done",
             ai_reason: None,
@@ -551,8 +711,13 @@ mod tests {
             rule_pack: "p",
             content_key: None,
             findings: &[],
+            exceptions: &[],
+            user: None,
+            notices: &[],
+            files: &[],
             calls,
             learned: &[],
+            keep_prompts_days: 90,
         };
         store.save(&scan).unwrap()
     }
@@ -652,6 +817,34 @@ mod tests {
         save(&mut store, &[]);
         assert!(store.answer("used").is_some());
         assert!(store.answer("old").is_none());
+    }
+
+    #[test]
+    fn old_texts_are_deleted_and_the_numbers_stay() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = Store::open_at(&folder.path().join("a.db")).unwrap();
+        let mut old = call("security", 100);
+        old.system = "old rules".into();
+        save(&mut store, &[old, call("security", 80)]);
+        // Saving a scan has already cleaned up.
+        let texts = |store: &Store| -> Vec<(String, String)> {
+            let sql = "SELECT s.text, c.prompt || c.response FROM ai_calls c
+                       JOIN system_prompts s ON s.id = c.system_prompt_id ORDER BY c.id";
+            let mut query = store.connection.prepare(sql).unwrap();
+            let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+            rows.unwrap().map(Result::unwrap).collect()
+        };
+        let kept = ("rules".to_owned(), "codeanswer".to_owned());
+        let empty = (String::new(), String::new());
+        assert_eq!(texts(&store), [empty.clone(), kept]);
+        let before = store.totals(GroupBy::Check, 365).unwrap();
+        store.delete_old_texts(30).unwrap();
+        assert_eq!(texts(&store), [empty.clone(), empty]);
+        assert_eq!(store.totals(GroupBy::Check, 365).unwrap(), before);
+        assert_eq!(before[0].calls, 2);
+        let count = "SELECT COUNT(*) FROM system_prompts";
+        let count = store.connection.query_row(count, [], |row| row.get(0));
+        assert_eq!(count, Ok(1));
     }
 
     #[test]

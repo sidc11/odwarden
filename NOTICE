@@ -16,3 +16,12 @@ licensed under the GNU Lesser General Public License, Version 3 (LGPLv3), not
 under the Apache License. The licence, the copyright notice and the source commit
 are in rulepacks/odoo-20/LICENSE, COPYRIGHT and pack.toml. `odwarden rules license`
 prints them. Source: https://github.com/odoo/odoo, folder "skills".
+
+The dashboard uses these files, which are part of the odwarden program file:
+
+- htmx (https://htmx.org), Zero-Clause BSD licence, in
+  src/web/assets/vendor/htmx.LICENSE
+- uPlot (https://github.com/leeoniya/uPlot), Copyright (c) 2022 Leon Sorokin,
+  MIT licence, in src/web/assets/vendor/uplot.LICENSE
+- the default language definitions of Sublime Text, as shipped with syntect
+  (https://github.com/trishume/syntect, MIT licence), to colour code

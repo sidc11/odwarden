@@ -1,0 +1,4 @@
+<label class="field">Project<select name="project"><option value="">All</option>{% for project in projects %}<option value="{{ project.id }}"{% if self::is(filter.project, project.id) %} selected{% endif %}>{{ project.name }} ({{ project.path }})</option>{% endfor %}</select></label>
+<label class="field">From<input type="date" name="from" value="{{ filter.from.as_deref().unwrap_or("") }}"></label>
+<label class="field">To<input type="date" name="to" value="{{ filter.to.as_deref().unwrap_or("") }}"></label>
+<button class="btn">Filter</button>

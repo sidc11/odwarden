@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>About OdWarden</h1>
+<p>Checks Odoo code before it is committed, and reports only confirmed problems.</p>
+<h2>Developer</h2>
+<p>Siddharth Chaudhari<br><a href="https://github.com/sidc11" rel="noreferrer">github.com/sidc11</a></p>
+<h2>Something does not work?</h2>
+<p>Copy the diagnostics and add them to the report. They have no source code, no secrets and no names of projects. A report is public, so do not add private code.</p>
+<div class="row"><button type="button" class="btn main" data-copy="diagnostics">Copy diagnostics</button><a class="btn" href="https://github.com/sidc11/odwarden/issues/new" rel="noreferrer">Report a bug</a></div>
+<h3 class="after">Diagnostics</h3>
+<div class="wrap"><pre class="text" id="diagnostics" tabindex="0" role="region" aria-label="Diagnostics">{{ diagnostics }}</pre></div>
+<h2>Versions and files</h2>
+<div class="box"><dl>
+<dt>Program</dt><dd>OdWarden {{ frame.version }}</dd>
+<dt>Rules</dt><dd>{{ rules }}</dd>
+<dt>Database</dt><dd>{{ database }}</dd>
+</dl></div>
+<h2>Licences</h2>
+{% for (name, licence) in licences %}<details><summary>{{ name }}</summary><pre class="text" tabindex="0" role="region" aria-label="{{ name }}">{{ licence }}</pre></details>{% endfor %}
+<p class="muted">OdWarden is an independent project and is not affiliated with Odoo S.A. Odoo is a trademark of Odoo S.A.</p>
+{% endblock %}

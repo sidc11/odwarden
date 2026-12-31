@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Help</h1>
+<p class="muted">Works without the internet.</p>
+<label class="field" hidden>Search in the help<input type="search" id="search" autocomplete="off"></label>
+<p id="found" role="status" class="muted"></p>
+<section data-group>
+<h2>Getting started</h2>
+<details open data-part id="getting-started"><summary>First steps</summary>
+<p>Run these commands in your repository with Odoo modules:</p>
+<p><code>odwarden hook install</code> checks every commit from now on. A hook that is already there keeps running.</p>
+<p><code>odwarden doctor</code> shows which Odoo modules are found, and what to set when some are missing.</p>
+<p><code>odwarden check --working</code> checks all changes since the last commit.</p>
+<p>For the AI review, install Claude Code and log in once with <code>claude</code>. Without it, the local checks still work.</p></details>
+<details data-part id="odoo-path"><summary>Tell OdWarden where Odoo is</summary>
+<p>Names of models, fields and XML ids can only be checked when the Odoo source is known. Paths are different on every computer, so put them in <code>~/.config/odwarden/odwarden.toml</code>:</p>
+<pre>odoo_path = "~/odoo/20/odoo"
+addons_paths = ["~/odoo/20/enterprise"]</pre></details>
+<details data-part id="dashboard"><summary>Use this dashboard</summary>
+<p><code>odwarden dashboard</code> starts it and prints a link. Only this computer can reach it, and only with that link. Start it again after the computer was restarted. <code>odwarden dashboard --no-open</code> does not open the browser.</p>
+<p>“Run scan” does the same as <code>odwarden check</code>. It never stages, commits or changes a file.</p></details>
+</section>
+<section data-group>
+<h2>Results</h2>
+<details data-part id="results"><summary>What does each result mean?</summary>
+<p><strong>Blocked:</strong> at least one confirmed blocker. The commit is stopped until it is solved. With <code>on_ai_error = "block"</code>, a review that could not finish blocks too.</p>
+<p><strong>Warning:</strong> confirmed problems that do not stop the commit.</p>
+<p><strong>Passed:</strong> no confirmed problem. This does not prove that the code has none.</p>
+<p><strong>Stopped:</strong> somebody ended the scan before it was finished.</p></details>
+<details data-part id="confirmed"><summary>What is a confirmed problem?</summary>
+<p>Either a local check has proven it, or the AI review reported it and it passed two more steps: OdWarden compared it with the code, and a second question tried to disprove it. Everything else is deleted and never shown as a problem.</p></details>
+<details data-part id="blocked-commit"><summary>My commit was blocked. What now?</summary>
+<p>1. Open the scan and read the problem. <code>odwarden explain ID</code> says in simple words why it matters.</p>
+<p>2. Repair it yourself, or give “Copy fix prompt” to your AI tool. <code>odwarden fix</code> does this together with Claude Code: you approve every edit, and <code>odwarden undo</code> takes them back.</p>
+<p>3. Stage the files and commit again: <code>odwarden add FILE</code> and <code>odwarden commit -m "…"</code>, or use Git as usual.</p></details>
+<details data-part id="wrong-findings"><summary>A reported problem is wrong</summary>
+<p>Choose “Not a problem” in the scan, or run <code>odwarden wrong ID</code>. The finding is removed from all scans and is not reported again until somebody changes that code. A reason helps the AI with similar code: <code>odwarden wrong ID --reason "…"</code>.</p>
+<p><code>odwarden wrong</code> lists what you marked in a project, and <code>odwarden wrong ID --undo</code> takes a mark away.</p></details>
+<details data-part id="exceptions"><summary>The problem is real, but intended</summary>
+<p>Write an exception in a comment on the same line or the line above. The reason is required, and everybody in the team sees it:</p>
+<pre># odwarden: ignore[security/exposed-secret] test key, not used anywhere</pre>
+<p>The page <a href="/exceptions">Exceptions</a> shows all that were seen in scans.</p></details>
+</section>
+<section data-group>
+<h2>Commands</h2>
+{% for (name, about) in commands %}<details data-part><summary><code>{{ name }}</code></summary><p>{{ about }}.</p><p>All options: <code>{{ name }} --help</code></p></details>
+{% endfor %}
+</section>
+<section data-group>
+<h2>Tokens, cost and settings</h2>
+<details data-part id="tokens"><summary>Tokens and cost</summary>
+<p>A small change needs three or four questions. The same code gives the same answer again without using tokens.</p>
+<p><strong>Input</strong> is what was sent, <strong>From cache</strong> is text that the provider still knew, and <strong>Output</strong> is the answer. The cost is a list-price estimate that Claude Code reports. With a subscription it is not a separate charge, but it counts for the limits of your plan. <code>odwarden stats</code> shows the same totals in the terminal.</p>
+<p>To use fewer tokens, set <code>daily_token_limit</code>, or run <code>odwarden check --local</code>.</p></details>
+<details data-part id="settings"><summary>Settings</summary>
+<p>In <code>odwarden.toml</code> at the top of the repository, or for all projects in <code>~/.config/odwarden/odwarden.toml</code>. The page <a href="/settings">Settings</a> shows what is used.</p>
+<pre>[ai]
+provider = "claude-code"      # or "none"
+model = "sonnet"
+timeout_sec = 90              # for one question
+on_ai_error = "warn"          # or "block"
+daily_token_limit = 500000    # optional
+
+[policy]                      # only in the repository
+block_on = ["blocker"]        # add "warning" to be strict
+
+[storage]                     # only in ~/.config/odwarden
+keep_prompts_days = 90</pre></details>
+</section>
+<section data-group>
+<h2>Privacy</h2>
+<details data-part id="privacy"><summary>Where is my data?</summary>
+<p>Scans, prompts and responses are in a database on this computer that only you can read. The page <a href="/about">About</a> shows where. The dashboard loads nothing from the internet.</p>
+<p>For the AI review, the changed code and a little code around it is sent to the AI provider. Files with a known secret are never sent, and their code is not saved. <code>odwarden check --local</code> sends nothing; <code>provider = "none"</code> in the settings switches the AI off for good.</p></details>
+<details data-part id="delete-prompts"><summary>How long are prompts and code kept?</summary>
+<p>90 days. Then prompts, responses and the code of scans are deleted at the next scan or start of the dashboard. Findings and token counts stay. Change this with <code>keep_prompts_days</code>, see <a href="#settings">Settings</a>.</p></details>
+</section>
+<section data-group>
+<h2>Troubleshooting</h2>
+<details data-part id="no-ai"><summary>Why did the AI review not run?</summary>
+<p>The scan says why under “AI review”. <strong>Skipped:</strong> a local check found a blocker; solve it first, or use <code>odwarden check --full</code>. <strong>Not needed:</strong> no changed file has rules. <strong>Limit reached:</strong> the daily token limit is used up. <strong>Incomplete:</strong> Claude Code is missing, not logged in, offline, too slow, or the limit of your plan is reached. Start <code>claude</code> once to see if it works.</p></details>
+<details data-part id="names"><summary>Names were not checked</summary>
+<p>A module in <code>depends</code> was not found, so OdWarden does not guess. <code>odwarden doctor</code> says which one and what to set.</p></details>
+<details data-part id="refused"><summary>The dashboard refuses my browser</summary>
+<p>Every start has a new link. Open the one that the terminal shows now.</p></details>
+<details data-part id="hook"><summary>Commits are not checked</summary>
+<p><code>odwarden hook status</code> says if the hook is active. If another tool replaced it, run <code>odwarden hook install</code> again.</p></details>
+<details data-part id="bug"><summary>Something else</summary>
+<p>The page <a href="/about">About</a> has a link to report a bug and diagnostics without source code.</p></details>
+</section>
+<section data-group>
+<h2>Rules</h2>
+<p>What each rule means, with a bad and a good example.</p>
+{% for (id, rule) in rules %}<details data-part id="{{ self::anchor(id) }}"><summary>{{ id }}</summary><p>{{ rule.reason }}</p><p><strong>What could go wrong:</strong> {{ rule.risk }}</p><p><strong>Bad</strong></p><pre class="example">{{ rule.bad }}</pre><p><strong>Good</strong></p><pre class="example">{{ rule.good }}</pre></details>
+{% endfor %}
+</section>
+{% endblock %}

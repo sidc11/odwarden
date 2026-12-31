@@ -4,6 +4,7 @@ mod add;
 mod agents;
 mod check;
 mod commit;
+mod dashboard;
 mod debug;
 mod doctor;
 mod eval;
@@ -22,7 +23,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, anyhow};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 
 use crate::checks::names;
 use crate::config::Config;
@@ -58,6 +59,8 @@ enum Command {
     Wrong(wrong::Args),
     /// Show whether everything that the checks need is found
     Doctor,
+    /// Show every scan, prompt and token count in the browser, only on this computer
+    Dashboard(dashboard::Args),
     /// Show tokens and cost of the AI review, by day and by type of check
     Stats(stats::Args),
     /// Show or update the official Odoo rules that the AI review uses
@@ -92,11 +95,34 @@ pub fn run() -> Result<ExitCode> {
         Command::Wrong(args) => wrong::run(&args),
         Command::Eval(args) => eval::run(args),
         Command::Doctor => doctor::run(),
+        Command::Dashboard(args) => dashboard::run(&args),
         Command::Stats(args) => stats::run(args),
         Command::Rules(action) => rules::run(action),
         Command::Hook(action) => hook::run(action),
         Command::Debug(action) => debug::run(action),
     }
+}
+
+/// Every command that the help shows, with what it does.
+pub fn commands() -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for command in Cli::command().get_subcommands() {
+        if command.is_hide_set() {
+            continue;
+        }
+        let about = |command: &clap::Command| {
+            let text = command.get_about().map(ToString::to_string);
+            text.unwrap_or_default()
+        };
+        let name = format!("odwarden {}", command.get_name());
+        let mut inner = command.get_subcommands().peekable();
+        if inner.peek().is_none() {
+            found.push((name, about(command)));
+        } else {
+            found.extend(inner.map(|inner| (format!("{name} {}", inner.get_name()), about(inner))));
+        }
+    }
+    found
 }
 
 /// Which code to look at.

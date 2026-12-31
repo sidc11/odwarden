@@ -1,0 +1,2 @@
+{% for part in parts %}<pre class="code" tabindex="0" role="region" aria-label="Code">{% for line in part.lines %}<span class="{{ line.class }}"><i data-n="{{ line.old }}"></i><i data-n="{{ line.new }}"></i><b data-m="{{ line.mark }}"></b>{{ line.html|safe }}
+</span>{% endfor %}</pre>{% for finding in part.findings %}{% include "finding.html" %}{% endfor %}{% endfor %}

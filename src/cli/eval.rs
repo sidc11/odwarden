@@ -130,6 +130,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
                     memory: &|_| None,
                     used_today: 0,
                     stop: &stop,
+                    progress: &|_, _, _| {},
                 },
             );
             if stop.load(Ordering::Relaxed) {

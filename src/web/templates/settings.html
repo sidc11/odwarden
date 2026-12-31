@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+<p>These are the settings that a scan uses. To change them, edit the files below. <a href="/help#settings">All settings</a></p>
+{% if projects.is_empty() %}<p class="box">No project is known yet.</p>{% else %}
+<form class="row" action="/settings"><label class="field">Project<select name="project">{% for project in projects %}<option value="{{ project.id }}"{% if selected == project.id %} selected{% endif %}>{{ project.name }} ({{ project.path }})</option>{% endfor %}</select></label><button class="btn">Show</button></form>
+{% endif %}
+{% for note in notes %}<p class="box">{{ note }}</p>{% endfor %}
+{% for (title, rows) in groups %}
+<h2>{{ title }}</h2>
+<div class="box"><dl>{% for (name, value) in rows %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>
+{% endfor %}
+{% endblock %}

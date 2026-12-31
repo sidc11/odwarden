@@ -5,7 +5,7 @@ Checks Odoo code before it is committed, and reports only confirmed problems.
 **Platform:** Linux only.
 
 **Status:** in development. The commit guard, the AI review and the commands around them
-work. There is no dashboard yet.
+work, and the dashboard shows every scan.
 
 ## What works today
 
@@ -86,6 +86,26 @@ daily_token_limit = 500000    # optional; then only the local checks run
 
 Restore points are in the `.git` folder. Files that Git ignores are not saved and not changed.
 
+## Dashboard
+
+```
+odwarden dashboard            # prints a link and opens it in the browser
+```
+
+It shows every scan with its changes and the confirmed problems on their lines, every AI call with the
+full prompt, response, tokens and list price, all exceptions, the settings, and a help that works
+offline. You can start a scan, copy a prompt that repairs a problem, mark a finding as "Not a
+problem", and export a scan as Markdown.
+
+Only this computer can reach it, and only with the link of this start. It loads nothing from the
+internet. Prompts, responses and the code of scans are deleted after 90 days; findings and token counts
+stay. To change that, write in `~/.config/odwarden/odwarden.toml`:
+
+```toml
+[storage]
+keep_prompts_days = 30
+```
+
 ## AI agents
 
 Every check writes the confirmed problems to `.odwarden/report.md`, as a list of tasks. Git
@@ -126,6 +146,7 @@ odwarden hook install         # an existing pre-commit hook keeps running
 - `odwarden wrong <id>` removes a wrong finding for good.
 - `odwarden eval` measures the AI review with the prepared changes in `evaluation/`. It uses
   many tokens, so it shows how many and asks first.
+- `odwarden dashboard` shows all scans in the browser; `--no-open` only prints the link.
 - `odwarden stats` shows tokens and cost by day and by type of check.
 - `odwarden rules show` tells which rules are used. `odwarden rules update --from <odoo path>`
   imports newer ones after showing the difference.

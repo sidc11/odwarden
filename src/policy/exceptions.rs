@@ -11,7 +11,7 @@ use serde::Serialize;
 use crate::finding::{Finding, path_as_text};
 use crate::git::snapshot::{File, lines};
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Exception {
     pub rule: String,
     #[serde(serialize_with = "path_as_text")]

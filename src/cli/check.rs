@@ -1,13 +1,14 @@
 use std::process::ExitCode;
 
 use anyhow::Result;
+use serde_json::json;
 
 use crate::git::Repo;
 use crate::git::snapshot::Scope;
 use crate::report::Format;
 use crate::store::Store;
 
-use super::scan::{self, Done, Options, scan};
+use super::scan::{self, Done, Options, Step, scan};
 use super::{ScopeArgs, print};
 
 /// The usual exit code after Ctrl+C. It is not 0, so a commit stops too.
@@ -28,6 +29,9 @@ pub struct Args {
     /// Run the AI review also when the local checks already block
     #[arg(long, conflicts_with = "local")]
     full: bool,
+    /// Print what happens as JSON lines, for the dashboard
+    #[arg(long, hide = true)]
+    progress: bool,
 }
 
 pub fn run(args: Args) -> Result<ExitCode> {
@@ -42,13 +46,30 @@ pub fn run(args: Args) -> Result<ExitCode> {
         Options {
             local: args.local,
             full: args.full,
+            progress: if args.progress {
+                Box::new(tell)
+            } else {
+                Box::new(|_| {})
+            },
             ..Options::new(scope)
         },
     )?;
-    if !done.stopped {
+    if args.progress {
+        print(&format!("{}\n", json!({"scan": done.id})))?;
+    } else if !done.stopped {
         print(&done.report.render(args.format))?;
     }
     Ok(exit_code(&done))
+}
+
+/// The dashboard reads this in `web::runs`.
+fn tell(step: Step) {
+    let line = match step {
+        Step::Local => json!({"step": "local"}),
+        Step::Ask { check, done, total } => json!({"step": check, "done": done, "total": total}),
+    };
+    // The scan goes on when nobody listens any more.
+    let _ = print(&format!("{line}\n"));
 }
 
 pub fn exit_code(done: &Done) -> ExitCode {

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block scripts %}<noscript><meta http-equiv="refresh" content="2"></noscript>{% endblock %}
+{% block content %}
+<h1>{{ frame.title }}</h1>
+<p class="muted">{{ project }}</p>
+{% if progress.is_finished %}{% include "run_state.html" %}{% else %}
+<div class="box" hx-get="/runs/{{ id }}" hx-trigger="every 1s">{% include "run_state.html" %}</div>
+<form method="post" action="/runs/{{ id }}/stop"><button class="btn">Stop</button></form>
+{% endif %}
+{% endblock %}

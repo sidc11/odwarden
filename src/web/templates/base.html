@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"{% if !frame.theme.is_empty() %} data-theme="{{ frame.theme }}"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":0}'>
+<title>{{ frame.title }} · OdWarden</title>
+<link rel="icon" href="/assets/{{ frame.version }}/icon.svg">
+<link rel="stylesheet" href="/assets/{{ frame.version }}/theme.css">
+{% block styles %}{% endblock %}
+<link rel="stylesheet" href="/assets/{{ frame.version }}/app.css">
+<script src="/assets/{{ frame.version }}/htmx.js" defer></script>
+{% block scripts %}{% endblock %}
+<script src="/assets/{{ frame.version }}/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header>
+<a class="logo" href="/" aria-label="OdWarden, overview">{{ frame.logo()|safe }}</a>
+<nav aria-label="Main">
+{% for (address, name) in frame.links() %}<a href="{{ address }}"{% if frame.is_current(name) %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+</nav>
+<select id="theme" aria-label="Theme" hidden autocomplete="off">
+{% for (value, name) in [("", "System theme"), ("light", "Light"), ("dark", "Dark")] %}<option value="{{ value }}"{% if frame.is_theme(value) %} selected{% endif %}>{{ name }}</option>{% endfor %}
+</select>
+</header>
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+<div id="status" role="status" class="skip"></div>
+<footer>OdWarden {{ frame.version }}. Everything on these pages stays on this computer.</footer>
+</body>
+</html>

@@ -12,15 +12,21 @@ const TEXTS: &str = include_str!("texts.md");
 
 /// What is known about one rule.
 #[derive(Debug, PartialEq)]
-struct Text {
+pub struct Text {
     /// What the problem is, in simple words.
-    reason: &'static str,
-    risk: &'static str,
-    bad: &'static str,
-    good: &'static str,
+    pub reason: &'static str,
+    pub risk: &'static str,
+    pub bad: &'static str,
+    pub good: &'static str,
 }
 
-fn text(rule: &str) -> Option<Text> {
+/// Every rule with a text, for the help of the dashboard.
+pub fn all() -> impl Iterator<Item = (&'static str, Text)> {
+    let ids = TEXTS.lines().filter_map(|line| line.strip_prefix("# "));
+    ids.filter_map(|id| Some((id, text(id)?)))
+}
+
+pub fn text(rule: &str) -> Option<Text> {
     let block = TEXTS.split("\n# ").find_map(|block| {
         let (id, text) = block.split_once('\n')?;
         (id.trim_start_matches("# ") == rule).then_some(text)

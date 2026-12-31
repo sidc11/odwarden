@@ -16,6 +16,13 @@
   --warning-bg: light-dark(#fff2d9, #3b2f1c);
   --passed: light-dark(#17693f, #7bd8a2);
   --passed-bg: light-dark(#e3f5ea, #17372f);
+  --added-bg: light-dark(#e6f4ea, #15302a);
+  --removed-bg: light-dark(#fbeaec, #38202b);
+  --code-comment: light-dark(#5b6678, #9ba6b9);
+  --code-string: light-dark(#0b6468, #74cfd2);
+  --code-number: light-dark(#8a4300, #f0b27a);
+  --code-keyword: light-dark(#5b38ee, #b3a2ff);
+  --code-name: light-dark(#1d56a8, #8fc1ff);
   --font: Inter, "Segoe UI", "Liberation Sans", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", "Liberation Mono", monospace;
   --radius: 8px;

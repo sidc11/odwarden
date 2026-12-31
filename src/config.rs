@@ -1,7 +1,7 @@
 //! `odwarden.toml` in the root of the repository. Every setting is optional.
 
 use std::io::ErrorKind;
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -25,6 +25,25 @@ pub struct Config {
     pub odoo_path: Option<PathBuf>,
     pub ai: AiConfig,
     pub policy: Policy,
+    /// Only from the settings of the user, because all projects share the record.
+    #[serde(skip)]
+    pub storage: Storage,
+}
+
+/// `[storage]` in the settings of the user.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Storage {
+    /// After this time, prompts, answers and code are deleted from the record.
+    pub keep_prompts_days: NonZeroU32,
+}
+
+impl Default for Storage {
+    fn default() -> Self {
+        Self {
+            keep_prompts_days: NonZeroU32::new(90).expect("not zero"),
+        }
+    }
 }
 
 /// `[ai]`: the settings of the project, combined with those of the user.
@@ -151,6 +170,23 @@ struct UserConfig {
     addons_paths: Vec<PathBuf>,
     odoo_path: Option<PathBuf>,
     ai: AiOptions,
+    storage: Storage,
+}
+
+impl UserConfig {
+    fn load() -> Result<Self> {
+        let Some(path) = user_file() else {
+            return Ok(Self::default());
+        };
+        let text = read(&path)?.unwrap_or_default();
+        toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))
+    }
+}
+
+impl Storage {
+    pub fn load() -> Result<Self> {
+        Ok(UserConfig::load()?.storage)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -167,6 +203,7 @@ impl Default for Config {
             odoo_path: None,
             ai: AiConfig::default(),
             policy: Policy::default(),
+            storage: Storage::default(),
         }
     }
 }
@@ -188,13 +225,7 @@ impl Config {
             }
             None => (Self::default(), Vec::new()),
         };
-        if let Some(path) = user_file()
-            && let Some(text) = read(&path)?
-        {
-            let user: UserConfig = toml::from_str(&text)
-                .with_context(|| format!("{} is not valid", path.display()))?;
-            config.add(user);
-        }
+        config.add(UserConfig::load()?);
         Ok((config, notices))
     }
 
@@ -202,6 +233,7 @@ impl Config {
         self.addons_paths.extend(user.addons_paths);
         self.odoo_path = self.odoo_path.take().or(user.odoo_path);
         self.ai = self.ai.combine(user.ai);
+        self.storage = user.storage;
     }
 
     /// Every folder that may hold modules, in the order Odoo searches them.
@@ -246,7 +278,7 @@ fn read(path: &Path) -> Result<Option<String>> {
     }
 }
 
-fn user_file() -> Option<PathBuf> {
+pub fn user_file() -> Option<PathBuf> {
     let folder = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -330,6 +362,16 @@ mod tests {
             "[ai]\nprovider = \"none\"",
         );
         assert_eq!(ai.provider, ProviderKind::None);
+    }
+
+    #[test]
+    fn only_the_user_decides_how_long_prompts_are_kept() {
+        let (mut config, notices) = Config::parse("[storage]\nkeep_prompts_days = 1").unwrap();
+        assert_eq!(config.storage.keep_prompts_days.get(), 90);
+        assert!(notices[0].contains("storage"));
+        config.add(toml::from_str("[storage]\nkeep_prompts_days = 7").unwrap());
+        assert_eq!(config.storage.keep_prompts_days.get(), 7);
+        assert!(toml::from_str::<UserConfig>("[storage]\nkeep_prompts_days = 0").is_err());
     }
 
     #[test]

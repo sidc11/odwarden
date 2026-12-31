@@ -1,6 +1,8 @@
 //! A temporary Git repository, isolated from the user's own Git settings.
 #![allow(dead_code)] // Not every test file uses every helper.
 
+pub mod ai;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

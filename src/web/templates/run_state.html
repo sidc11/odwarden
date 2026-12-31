@@ -1,0 +1,1 @@
+{% if let Some(error) = &progress.error %}<p class="box" role="alert">{{ error }}</p><p><a href="/scans">Back to the scans</a></p>{% else %}<p role="status"><strong>{{ step }}</strong></p>{% if progress.total > 0 %}<progress max="{{ progress.total }}" value="{{ progress.done }}" aria-label="Answers"></progress>{% endif %}<p class="muted">{{ seconds }} s</p>{% endif %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Scans</h1>
+{% let projects = runnable %}
+{% include "run_form.html" %}
+{% let projects = all_projects %}
+<form class="row" action="/scans" hx-get="/scans" hx-trigger="change, submit" hx-select="#list" hx-target="#list" hx-swap="outerHTML" hx-push-url="true">
+<label class="field">Result<select name="result"><option value="">All</option>{% for name in RESULTS %}<option value="{{ name }}"{% if self::is_text(filter.result, name) %} selected{% endif %}>{{ text::result(name) }}</option>{% endfor %}</select></label>
+<label class="field">Branch<select name="branch"><option value="">All</option>{% for branch in branches %}<option{% if self::is_text(filter.branch, branch) %} selected{% endif %}>{{ branch }}</option>{% endfor %}</select></label>
+{% include "filter_fields.html" %}
+</form>
+<div id="list">
+<h2 role="status">{{ text::count(all, "scan") }}</h2>
+{% if !scans.is_empty() %}{% include "scan_table.html" %}{% include "pager.html" %}{% endif %}
+</div>
+{% endblock %}

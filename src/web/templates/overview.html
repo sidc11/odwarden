@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/assets/{{ frame.version }}/uplot.css">{% endblock %}
+{% block scripts %}<script src="/assets/{{ frame.version }}/uplot.js" defer></script>{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+<p class="muted">All projects, last {{ days }} days, today included.
+{% for (value, name, is_current) in periods %}{% if *is_current %}<strong aria-current="true">{{ name }}</strong>{% else %}<a href="/?days={{ value }}">{{ name }}</a>{% endif %}{% if !loop.last %} · {% endif %}{% endfor %}</p>
+<div class="figs"><div><b>{{ results.all }}</b>scans</div><div><b>{{ results.blocked }}</b>blocked{% if results.all > 0 %} ({{ results.blocked * 100 / results.all }}%){% endif %}</div><div><b id="tokens">{{ text::number(total.input + total.output) }}</b>tokens used</div><div><b id="cost">{{ text::cost(total.cost) }}</b>list-price estimate</div></div>
+{% include "run_form.html" %}
+{% if scans.is_empty() %}
+<h2>No scans yet</h2>
+<p>Every check is shown here, also those of the commit hook. <a href="/help#getting-started">Getting started</a></p>
+{% else %}
+<h2>Recent scans</h2>
+{% include "scan_table.html" %}
+<p class="after"><a href="/scans">All scans</a></p>
+{% endif %}
+{% if !issues.is_empty() %}
+<h2>Most common confirmed problems</h2>
+<div class="wrap" tabindex="0" role="region" aria-label="Most common confirmed problems"><table><thead><tr><th>Rule</th><th class="r">Places</th></tr></thead><tbody>
+{% for issue in issues %}<tr><td>{% if explain::text(&issue.rule).is_some() %}<a href="/help#{{ self::anchor(&issue.rule) }}">{{ issue.rule }}</a>{% else %}{{ issue.rule }}{% endif %}</td><td class="r">{{ issue.places }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endif %}
+{% if !by_day.is_empty() %}
+<div class="two">
+<section><h2>Tokens per day</h2><div class="box chart" data-table="days" data-value="tokens" data-days="{{ days }}" role="img" aria-label="Tokens per day. The table below has the numbers."></div></section>
+<section><h2>List-price estimate per day</h2><div class="box chart" data-table="days" data-value="cost" data-days="{{ days }}" role="img" aria-label="Cost per day. The table below has the numbers."></div></section>
+</div>
+<h2>Token use by check</h2>
+{% let rows = by_check %}{% let title = "Check" %}{% let id = "checks" %}
+{% include "totals.html" %}
+<p class="muted after">Input includes text that was written to the cache of the provider. “Tokens used” is input and output. The cost is an estimate from list prices; with a subscription it is not a separate charge. <code>odwarden stats</code> shows the same numbers.</p>
+<details><summary>Token use by day</summary>
+{% let rows = by_day %}{% let title = "Day" %}{% let id = "days" %}
+{% include "totals.html" %}
+</details>
+{% endif %}
+{% endblock %}

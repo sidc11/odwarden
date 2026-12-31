@@ -30,11 +30,11 @@
   escape all code, prompts and responses.
 
 ## Done when
-- [ ] Text contrast is at least 4.5:1 in both themes; keyboard use works.
-- [ ] Every command in Help exists in `odwarden --help` (automatic test).
-- [ ] A deleted finding appears on no page except inside the raw AI response.
-- [ ] Token totals match the saved records and `odwarden stats`.
-- [ ] Code containing `<script>` is displayed as text.
-- [ ] Requests with a wrong Host, Origin or token are refused.
-- [ ] Pages stay fast with 5,000 scans.
-- [ ] Checked in a real browser in both modes, narrow and wide.
+- [x] Text contrast is at least 4.5:1 in both themes; keyboard use works.
+- [x] Every command in Help exists in `odwarden --help` (automatic test).
+- [x] A deleted finding appears on no page except inside the raw AI response.
+- [x] Token totals match the saved records and `odwarden stats`.
+- [x] Code containing `<script>` is displayed as text.
+- [x] Requests with a wrong Host, Origin or token are refused.
+- [x] Pages stay fast with 5,000 scans.
+- [x] Checked in a real browser in both modes, narrow and wide.

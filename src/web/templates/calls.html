@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>AI calls</h1>
+<p class="muted">Every question to the AI, with the full prompt and response. The cost is a list-price estimate.</p>
+<form class="row" action="/calls" hx-get="/calls" hx-trigger="change, submit" hx-select="#list" hx-target="#list" hx-swap="outerHTML" hx-push-url="true">
+<label class="field">Check<select name="check"><option value="">All</option>{% for name in CHECKS %}<option value="{{ name }}"{% if self::is_text(filter.check, name) %} selected{% endif %}>{{ text::check(name) }}</option>{% endfor %}</select></label>
+{% include "filter_fields.html" %}
+</form>
+<div id="list">
+<h2 role="status">{{ text::count(all, "call") }}</h2>
+{% let show_scan = true %}
+{% if !calls.is_empty() %}{% include "call_table.html" %}{% include "pager.html" %}{% endif %}
+</div>
+{% endblock %}

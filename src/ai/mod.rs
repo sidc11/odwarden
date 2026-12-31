@@ -28,8 +28,8 @@ use crate::git::snapshot::{File, Scope, Snapshot};
 use crate::index::Index;
 use crate::rules::{Pack, mapping};
 
-pub use ask::Call;
 use ask::{Asker, Memory, Question};
+pub use ask::{Call, Progress};
 pub use claude_code::ClaudeCode;
 use context::Related;
 use prompt::Job;
@@ -67,6 +67,18 @@ impl Status {
             Self::Budget => "budget",
             Self::Incomplete => "incomplete",
         }
+    }
+
+    pub fn from_name(name: &str) -> Self {
+        let all = [
+            Self::Done,
+            Self::Off,
+            Self::NotNeeded,
+            Self::Skipped,
+            Self::Budget,
+        ];
+        let found = all.into_iter().find(|status| status.name() == name);
+        found.unwrap_or(Self::Incomplete)
     }
 }
 
@@ -187,6 +199,8 @@ pub struct Setup<'a> {
     /// Only counted when there is a daily limit.
     pub used_today: u64,
     pub stop: &'a AtomicBool,
+    /// Told about every answer.
+    pub progress: Progress<'a>,
 }
 
 /// Asks everything in the plan and confirms the answers. `files` are the ones
@@ -201,6 +215,7 @@ pub fn review(mut plan: Plan, files: &[File], setup: &Setup) -> Outcome {
         setup.memory,
         setup.used_today,
         stop,
+        setup.progress,
     );
     let questions = plan.jobs.iter().map(|job| Question {
         check: job.pass.name(),
@@ -356,6 +371,7 @@ mod tests {
                     memory: &|key| self.saved.borrow().get(key).cloned(),
                     used_today: 0,
                     stop: &AtomicBool::new(false),
+                    progress: &|_, _, _| {},
                 },
             );
             self.saved.borrow_mut().extend(outcome.learned.clone());

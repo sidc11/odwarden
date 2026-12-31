@@ -10,67 +10,11 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use common::ai::{CODE, NOTHING, RULE, answers, database, finding, program, query, repo, reviews};
 use common::{Done, PROGRAM, TestRepo, fake_token};
-use rusqlite::Connection;
-
-const CODE: &str = "class Order(models.Model):\n    _inherit = 'sale.order'\n\n    def mark(self, vals):\n        self.sudo().write(vals)\n";
-const RULE: &str = "odoo-security/dont-over-sudo";
-const NOTHING: &str = r#"{"findings":[]}"#;
-
-/// The end of the script: a normal answer with these findings.
-fn answers(answer: &str) -> String {
-    format!(
-        "cat <<'END'\n{{\"type\":\"result\",\"is_error\":false,\"structured_output\":{answer},\
-         \"total_cost_usd\":0.01,\"usage\":{{\"input_tokens\":100,\"output_tokens\":20,\
-         \"cache_read_input_tokens\":7,\"cache_creation_input_tokens\":3}}}}\nEND\n"
-    )
-}
-
-/// Finds this in step 1, and gives this verdict to one report in step 2.
-fn reviews(found: &str, verdict: &str) -> String {
-    format!(
-        "if grep -q verdicts $out/args; then\n{}else\n{}fi\n",
-        answers(&format!(
-            r#"{{"verdicts":[{{"report":1,"against":"UNSURE-TEXT","verdict":"{verdict}",
-               "failure":"A portal user calls mark.","severity":"blocker","same_as":0}}]}}"#
-        )),
-        answers(found)
-    )
-}
 
 fn fails(fields: &str) -> String {
     format!("echo '{{\"type\":\"result\",\"is_error\":true,{fields}}}'\nexit 1\n")
-}
-
-fn finding() -> String {
-    format!(
-        r#"{{"findings":[{{"rule":"{RULE}","severity":"blocker","file":"shop/models/a.py","line":5,"quote":"self.sudo().write(vals)","problem":"Anyone can write.","failure":"A portal user calls mark.","fix":"Remove sudo."}}]}}"#
-    )
-}
-
-/// A repository with a staged change, and a program that keeps what it gets.
-fn repo(script: &str) -> TestRepo {
-    let repo = TestRepo::with_commit();
-    repo.user_settings("[ai]\ntimeout_sec = 20\n");
-    program(&repo, script);
-    repo.write("shop/models/a.py", CODE);
-    repo.git(&["add", "."]);
-    repo
-}
-
-fn program(repo: &TestRepo, script: &str) {
-    let temp = repo.temp.path();
-    let seen = temp.join("seen");
-    fs::create_dir_all(&seen).unwrap();
-    let path = temp.join("claude");
-    let start = format!(
-        "#!/bin/sh\nout=$(mktemp -d {0}/XXXXXX)\nprintf '%s\\n' \"$@\" > $out/args\npwd > $out/pwd\n\
-         env > $out/env\nls -A > $out/ls\ncat > $out/prompt\n\
-         while [ $# -gt 0 ]; do [ \"$1\" = --system-prompt-file ] && cp \"$2\" $out/rules; shift; done\n",
-        seen.display()
-    );
-    fs::write(&path, start + script).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// What the program got: one text per call.
@@ -80,15 +24,6 @@ fn seen(repo: &TestRepo, name: &str) -> Vec<String> {
     files
         .map(|file| fs::read_to_string(file).unwrap())
         .collect()
-}
-
-fn database(repo: &TestRepo) -> PathBuf {
-    repo.temp.path().join(".data/odwarden/odwarden.db")
-}
-
-fn query<T: rusqlite::types::FromSql>(repo: &TestRepo, sql: &str) -> T {
-    let connection = Connection::open(database(repo)).unwrap();
-    connection.query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
 fn passes_with(done: &Done, text: &str) {

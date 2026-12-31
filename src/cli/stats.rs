@@ -39,19 +39,10 @@ fn table(title: &str, rows: &[Total], out: &mut String) {
         "\n{title:<12} {:>6} {:>12} {:>12} {:>12} {:>10}",
         "Calls", "Input", "From cache", "Output", "Cost"
     );
-    let mut sum = Total {
-        name: "Total".to_owned(),
-        ..Total::default()
-    };
     for row in rows {
         line(row, out);
-        sum.calls += row.calls;
-        sum.input += row.input;
-        sum.cached += row.cached;
-        sum.output += row.output;
-        sum.cost += row.cost;
     }
-    line(&sum, out);
+    line(&Total::sum(rows), out);
 }
 
 fn line(row: &Total, out: &mut String) {

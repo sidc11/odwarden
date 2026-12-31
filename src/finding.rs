@@ -30,7 +30,25 @@ pub enum Source {
     Ai,
 }
 
+impl Severity {
+    pub fn from_name(name: &str) -> Self {
+        if name == Self::Warning.name() {
+            Self::Warning
+        } else {
+            Self::Blocker
+        }
+    }
+}
+
 impl Source {
+    pub fn from_name(name: &str) -> Self {
+        if name == Self::Ai.name() {
+            Self::Ai
+        } else {
+            Self::Fact
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Fact => "fact",

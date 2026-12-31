@@ -1,6 +1,6 @@
 # Progress
 
-**Next: milestone 7**
+**Next: milestone 8**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 | 4 | [AI review](docs/milestones/04-ai-review.md) | Done |
 | 5 | [Confirmed findings only](docs/milestones/05-accuracy.md) | Done |
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Done |
-| 7 | [Dashboard](docs/milestones/07-dashboard.md) | Not started |
+| 7 | [Dashboard](docs/milestones/07-dashboard.md) | Done |
 | 8 | [Easy installation](docs/milestones/08-install.md) | Not started |
 | 9 | [CI and deep checks](docs/milestones/09-ci-deep.md) | Not started |
 
@@ -156,6 +156,32 @@
 - Milestone 6: new dependencies: `tree-sitter-bash` (reads commands) and `jsonc-parser` (changes the
   settings without touching the rest of the file).
 
+- Milestone 7: a scan now also saves its changes, its exceptions and its notes. Before, there was no code to
+  show. Files with a known secret are not saved, and values that look like a password are masked, as in
+  a prompt. At most 200 KB per file and 1 MB per scan. For `--files` and `--module`, only the places
+  of the findings are saved. Scans from before this have no code.
+- Milestone 7: old prompts, responses and code are deleted at every saved scan and at the start of the dashboard.
+  `[storage] keep_prompts_days` works only in the settings of the user, because all projects share the
+  database. Token counts and findings stay, so `odwarden stats` does not change.
+- Milestone 7: "a deleted finding appears on no page except inside the raw AI response" is read as: only in the raw
+  texts of an AI call. The prompt of the verification quotes the answers of step 1, and the milestone
+  asks for the full prompt. Everywhere else a test finds nothing of it.
+- Milestone 7: findings marked as wrong are not listed in the dashboard, only by `odwarden wrong`. A scan that was
+  blocked only by them is then shown as passed. It loses its key, so the commit hook never uses that.
+- Milestone 7: the printed link has a token that is valid until the dashboard ends. The browser is opened with another
+  link that works once within 60 seconds, because other users can see the arguments of programs.
+  Default port 8420, or a free one when it is in use. The theme is in a cookie, so it does not
+  depend on the port, and the server sends it with the page: no flash.
+- Milestone 7: a scan from the dashboard is an own process (`odwarden check --progress`, hidden), so a crash or stop
+  does not end the dashboard. One at a time per project. The page asks once per second.
+- Milestone 7: starting the dashboard inside a repository makes this project known, so the first scan can be
+  started there. A form can only choose a known project.
+- Milestone 7: exceptions show who ran the first scan with it (`git config user.name`), not who wrote the comment.
+- Milestone 7: new colours for code and for changed lines are in `design/theme.css`. A test checks the contrast of all
+  pairs and that no other file has a colour.
+- Milestone 7: new dependencies: `axum`, `tokio`, `askama`, `syntect` (without C code), `getrandom`. htmx and uPlot are
+  in `src/web/assets/vendor`.
+
 ## Open questions
 - When to make the repository public.
 
@@ -244,7 +270,20 @@
 - 2026-12-31, milestone 6, release build, 7,709 files of ten Odoo modules with 20 changed: the guard takes 4 ms
   for commands without `git add` and 0.4 s with it; `odwarden add` 0.5 s; `odwarden commit` with its hook 0.46 s.
 
+- 2026-12-31, milestone 7, Chromium with 12 pages, light and dark, 1280 and 390 px wide: every text has a contrast of
+  at least 5.1:1, no page is wider than the screen, no script error and no request to another
+  address. All controls can be reached and used with the keyboard only.
+- 2026-12-31, milestone 7, release build, 5,000 scans over one year with 20,000 AI calls: every page in 1 to 12 ms,
+  the overview of a whole year in 28 ms. Debug build: 102 ms at most. Saving the changes does not
+  slow down a commit noticeably: 20 large changed files of `sale` and `account` take 0.10 s with
+  `--local`, and 0.11 s for the whole `git commit`.
+
 ## Known problems
+- About shows the licences of the bundled files, but not those of the Rust libraries. Milestone 8 has
+  "licence notices" and should add them before anything is published.
+- Without JavaScript, the theme choice, copy buttons, charts, search and code of large scans do not work.
+- The one-time link for the browser can be seen by other users of the computer while it is opened. If one
+  of them is faster, the browser is refused; then use the printed link and start again.
 - The guard cannot see everything: a script file, a Git alias that exists already, or `git $VARIABLE`. An
   agent can also change files such as `odwarden.toml` with its edit tool. The hook and CI remain.
 - After `git gc --prune=now`, a restore point can miss content that was only staged. A file marked with
@@ -260,7 +299,6 @@
 - After a finding is marked as wrong, the AI can report the same thing under another rule when the
   code changes. Then only the example in step 2 prevents it.
 - If OdWarden itself is killed with `kill -9`, a running AI call ends only by itself.
-- Old prompts are not deleted yet (planned for the dashboard, milestone 7).
 - One wrong `_inherit` also makes the fields of that class unknown elsewhere, so it can
   give several findings.
 - Files that nothing loads and removed syntax are reported also when a module is missing,
@@ -312,6 +350,14 @@
   there; `tests/workflow.rs` has the whole commands, with `script` as the terminal.
 - To test with the real Claude Code without cost, give it a small local server as `ANTHROPIC_BASE_URL`
   that answers `/v1/messages` with `tool_use` blocks, its own `HOME`, and any `ANTHROPIC_API_KEY`.
+- `src/web/`: `access.rs` decides who may use it, `pages.rs` has the pages, `runs.rs` the started scans,
+  `highlight.rs` the colours. Queries are in `src/store/read.rs`, saved code in `src/diff.rs`.
+- Templates escape everything. `|safe` is only for `highlight` (escapes itself) and the logo.
+- The content security policy forbids inline scripts and styles; put them in `app.js` and `app.css`.
+- `ai_calls` has long texts: a query over many rows must only use columns of its indexes.
+- `odwarden <command>` in the help must exist, and every command must be mentioned; `tests/dashboard.rs`
+  checks both. It also fills a database with 5,000 scans.
+- The fake AI program for tests is in `tests/common/ai.rs`.
 - A new rule or fact needs a text in `src/explain/texts.md`; a test fails without it.
 - The files in `rulepacks/odoo-20` are made with
   `odwarden rules update --from <odoo> --to rulepacks/odoo-20`.

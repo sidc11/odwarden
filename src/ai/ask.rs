@@ -49,12 +49,16 @@ pub struct Answer {
 /// Gives the saved answer for a key.
 pub type Memory<'a> = &'a dyn Fn(&str) -> Option<Value>;
 
+/// Gets the kind of check, how many questions are answered, and how many there are.
+pub type Progress<'a> = &'a (dyn Fn(&str, usize, usize) + Sync);
+
 /// Everything about the questions of one scan.
 pub struct Asker<'a> {
     provider: &'a dyn Provider,
     config: &'a AiConfig,
     memory: Memory<'a>,
     stop: &'a AtomicBool,
+    progress: Progress<'a>,
     /// Tokens of today. Only counted when there is a daily limit.
     used: u64,
     pub calls: Vec<Call>,
@@ -67,7 +71,7 @@ pub struct Asker<'a> {
 }
 
 /// What the workers share.
-struct Progress {
+struct Shared {
     todo: VecDeque<(usize, String, Question)>,
     answers: Vec<Option<Answer>>,
     calls: Vec<Call>,
@@ -84,12 +88,14 @@ impl<'a> Asker<'a> {
         memory: Memory<'a>,
         used_today: u64,
         stop: &'a AtomicBool,
+        progress: Progress<'a>,
     ) -> Self {
         Self {
             provider,
             config,
             memory,
             stop,
+            progress,
             used: used_today,
             calls: Vec::new(),
             failures: Vec::new(),
@@ -130,8 +136,14 @@ impl<'a> Asker<'a> {
             }
             answers.push(known.map(|value| Answer { key, value }));
         }
-        let workers = PARALLEL.min(todo.len());
-        let progress = Mutex::new(Progress {
+        let total = todo.len();
+        let report = self.progress;
+        let tell = move |check: &str, done| report(check, done, total);
+        if let Some((_, _, question)) = todo.front() {
+            tell(question.check, 0);
+        }
+        let workers = PARALLEL.min(total);
+        let progress = Mutex::new(Shared {
             todo,
             answers,
             calls: Vec::new(),
@@ -143,7 +155,7 @@ impl<'a> Asker<'a> {
         let (provider, config, stop) = (self.provider, self.config, self.stop);
         std::thread::scope(|scope| {
             for _ in 0..workers {
-                scope.spawn(|| work(&progress, provider, config, stop));
+                scope.spawn(|| work(&progress, provider, config, stop, &tell));
             }
         });
         let done = progress.into_inner().expect("no worker panics");
@@ -156,7 +168,13 @@ impl<'a> Asker<'a> {
     }
 }
 
-fn work(progress: &Mutex<Progress>, provider: &dyn Provider, config: &AiConfig, stop: &AtomicBool) {
+fn work(
+    progress: &Mutex<Shared>,
+    provider: &dyn Provider,
+    config: &AiConfig,
+    stop: &AtomicBool,
+    tell: &(dyn Fn(&str, usize) + Sync),
+) {
     loop {
         let (number, key, question) = {
             let mut progress = progress.lock().expect("no worker panics");
@@ -173,6 +191,7 @@ fn work(progress: &Mutex<Progress>, provider: &dyn Provider, config: &AiConfig, 
         let (call, answer) = ask(question, provider, config, stop);
         let mut progress = progress.lock().expect("no worker panics");
         progress.used += tokens(&call.usage);
+        tell(call.check, progress.calls.len() + 1);
         progress.calls.push(call);
         match answer {
             Ok(value) => progress.answers[number] = Some(Answer { key, value }),

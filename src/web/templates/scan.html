@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+{% if !removed.is_empty() %}<p class="box" role="status">The finding <code>{{ removed }}</code> is removed and will not be reported again for the same code. To take this back, run <code>odwarden wrong {{ removed }} --undo</code> in the project.</p>{% endif %}
+<h1>{{ frame.title }}</h1>
+<p><span class="tag {{ scan.row.result }}">{{ text::result(&scan.row.result) }}</span> {{ self::problems(&scan.row) }} · {{ text::project(&scan.row.project) }}{% if let Some(branch) = &scan.row.branch %} · {{ branch }}{% endif %} · {{ scan.row.time }}</p>
+{% for note in notes %}<p class="box">{{ note }}</p>{% endfor %}
+<div class="row">
+{% if !scan.findings.is_empty() %}<button type="button" class="btn main" data-copy="prompt-all">Copy fix prompt for all</button><pre hidden id="prompt-all">{{ prompt }}</pre>{% endif %}
+<a class="btn" href="/scans/{{ scan.row.id }}/export.md">Export as Markdown</a>
+</div>
+{% let scan_id = scan.row.id %}
+{% if !elsewhere.is_empty() %}
+<h2>Problems without saved code</h2>
+<div class="wrap">{% for finding in elsewhere %}{% include "finding.html" %}{% endfor %}</div>
+{% endif %}
+<h2>Code</h2>
+{% if files.is_empty() %}<p class="muted">No code is saved for this scan. {% if is_whole %}For whole files and modules, only the places of confirmed problems are saved.{% endif %} Old code is deleted, see <a href="/help#delete-prompts">Help</a>.</p>{% endif %}
+{% for file in files %}
+<section class="wrap file" aria-label="{{ file.path }}"><h3>{{ file.path }}{% if let Some(old) = &file.old_path %} <span class="muted">(was {{ old }})</span>{% endif %}</h3>
+{% if !file.note.is_empty() %}<p class="note">{{ file.note }}</p>{% endif %}
+{% let parts = &file.parts %}
+{% if file.is_later %}<details hx-get="/scans/{{ scan_id }}/files/{{ file.id }}" hx-trigger="toggle once" hx-target="find .later"><summary>Show the code ({{ file.size }} lines, no confirmed problems)</summary><div class="later"><p class="muted">Loading…</p></div></details>{% else %}{% include "lines.html" %}{% endif %}
+</section>
+{% endfor %}
+{% if !scan.exceptions.is_empty() %}
+<h2>Accepted in the code</h2>
+<div class="wrap" tabindex="0" role="region" aria-label="Accepted in the code"><table><thead><tr><th>Rule</th><th>Place</th><th>Reason</th></tr></thead><tbody>
+{% for exception in scan.exceptions %}<tr><td>{{ exception.rule }}</td><td>{{ exception.file.display() }}:{{ exception.line }}</td><td class="long">{{ exception.reason }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+<h2>AI calls</h2>
+{% let show_scan = false %}{% let calls = &scan.calls %}
+{% if calls.is_empty() %}<p class="muted">{{ no_calls }}</p>{% else %}{% include "call_table.html" %}{% endif %}
+<h2>Details</h2>
+<div class="box"><dl>
+<dt>Project</dt><dd>{{ scan.row.project.display() }}</dd>
+<dt>Commit before</dt><dd>{{ scan.head.as_deref().unwrap_or("none") }}</dd>
+<dt>Checked</dt><dd>{{ scope }}, {{ text::count(scan.files_checked, "file") }}</dd>
+<dt>Time</dt><dd>{{ text::duration(scan.row.duration_ms) }}</dd>
+<dt>AI review</dt><dd>{{ ai }}</dd>
+<dt>Model</dt><dd>{{ scan.model.as_deref().unwrap_or("none") }}</dd>
+<dt>Rules</dt><dd>{{ scan.rule_pack }}</dd>
+<dt>OdWarden</dt><dd>{{ scan.program_version }}</dd>
+</dl></div>
+{% endblock %}

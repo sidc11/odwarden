@@ -1,0 +1,17 @@
+<div class="note" id="finding-{{ finding.number }}">
+<h3><span class="tag {{ finding.class }}">{{ finding.severity }}</span> {{ finding.message }}</h3>
+<p class="muted">{{ finding.place }} · {% if !finding.help.is_empty() %}<a href="/help#{{ finding.help }}">{{ finding.rule }}</a>{% else %}{{ finding.rule }}{% endif %}{% if !finding.id.is_empty() %} · <code>{{ finding.id }}</code>{% endif %}</p>
+{% if let Some(failure) = finding.failure %}<p><strong>When:</strong> {{ failure }}</p>{% endif %}
+<p><strong>Fix:</strong> {{ finding.fix }}</p>
+{% if let Some(url) = finding.rule_url %}<p><a href="{{ url }}" rel="noreferrer">The official Odoo rule</a> (needs the internet)</p>{% endif %}
+<div class="row"><button type="button" class="btn main" data-copy="prompt-{{ finding.number }}">Copy fix prompt</button></div>
+<pre hidden id="prompt-{{ finding.number }}">{{ finding.prompt }}</pre>
+{% if !finding.id.is_empty() %}
+<details><summary>Not a problem</summary>
+<form method="post" action="/scans/{{ scan_id }}/wrong">
+<input type="hidden" name="finding" value="{{ finding.id }}">
+<p>This removes it from all scans of the project. It is not reported again until somebody changes this code.</p>
+<div class="row"><label class="field">Why is it wrong? (optional, helps the AI)<input name="reason" maxlength="500" autocomplete="off"></label><button class="btn">Not a problem</button></div>
+</form></details>
+{% endif %}
+</div>

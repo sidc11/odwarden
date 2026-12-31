@@ -121,6 +121,13 @@ impl Repo {
         self.commit_id("HEAD").ok().flatten()
     }
 
+    /// The name that Git writes into commits here.
+    pub fn user(&self) -> Option<String> {
+        let name = self.git(["config", "user.name"]).ok()?;
+        let name = String::from_utf8_lossy(&name).trim().to_owned();
+        (!name.is_empty()).then_some(name)
+    }
+
     /// What staged and working files are compared with: the last commit, or
     /// an empty tree when there is none yet.
     fn head_or_empty(&self) -> Result<String> {

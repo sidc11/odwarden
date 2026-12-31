@@ -1,0 +1,13 @@
+{% if projects.is_empty() %}
+<p class="box">No project is known yet. Run <code>odwarden check</code> in your repository, or start <code>odwarden dashboard</code> there.</p>
+{% else %}
+<form class="box" method="post" action="/runs">
+<h3>Run scan</h3>
+<div class="row">
+<label class="field">Project<select name="project">{% for project in projects %}<option value="{{ project.id }}">{{ project.name }} ({{ project.path }})</option>{% endfor %}</select></label>
+<label class="field">Changes<select name="scope"><option value="working">All changes since the last commit</option><option value="staged">Only what is staged</option></select></label>
+<label class="field">Review<select name="review"><option value="ai">Local checks and AI review</option><option value="local">Only local checks, no AI</option></select></label>
+<button class="btn main">Run scan</button>
+</div>
+</form>
+{% endif %}
