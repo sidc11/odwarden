@@ -11,7 +11,7 @@ use crate::config::{self, Config, FILE_NAME, ProviderKind, SUPPORTED_ODOO};
 use crate::detect::{self, Modules, Odoo};
 use crate::files;
 use crate::git::Repo;
-use crate::git::hooks::{HookFile, Installed};
+use crate::git::hooks::{HookFile, Installed, Kind};
 use crate::report::printable;
 
 use super::agents::{NOT_ON_PATH, is_on_path};
@@ -289,7 +289,7 @@ impl Plan {
     }
 
     fn hook(&mut self, repo: &Repo) -> Result<()> {
-        let hook = HookFile::locate(repo)?;
+        let hook = HookFile::locate(repo, Kind::Commit)?;
         let program = std::env::current_exe()?;
         let next = hook.plan(&program)?;
         if next.kind == Installed::Unchanged {

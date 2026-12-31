@@ -19,6 +19,13 @@ addons_paths = ["~/odoo/20/enterprise"]</pre></details>
 <details data-part id="watch"><summary>Commit without waiting</summary>
 <p>Start <code>odwarden watch</code> in a second terminal. It reviews what you stage when nothing changed for 3 seconds, and stops a review that is outdated. The commit then uses the saved answers and takes less than a second. It runs only until you press Ctrl+C.</p>
 <p>It reviews every state that you stage, so it can use more tokens than one check at the commit. <code>daily_token_limit</code> counts here too.</p></details>
+<details data-part id="ci"><summary>Check pull requests</summary>
+<p><code>odwarden check --base main</code> checks all commits of a branch, also those that skipped the hook. The README has examples for GitHub and GitLab, which show the problems on the changed lines. For the AI review there, use <code>provider = "claude-api"</code> with a key in <code>ANTHROPIC_API_KEY</code>. It is never used for code from a fork, and <code>max_cost_usd</code> limits what one check can cost.</p></details>
+<details data-part id="deep"><summary>Deeper checks</summary>
+<p><code>odwarden check --deep</code> lets the AI read and search a copy of the project. It is slower and uses more tokens. It cannot change or run anything.</p>
+<p><code>odwarden try MODULE</code> installs a module in a new temporary database, runs its tests, shows the errors, and removes the database again. It never uses an existing database. <code>odwarden try MODULE --update</code> installs the last commit first and then updates.</p></details>
+<details data-part id="messages"><summary>Commit messages</summary>
+<p><code>odwarden hook install --message</code> also checks that messages have the format of Odoo. <code>odwarden message suggest</code> writes the tag and the module for what is staged, and leaves the reason to you.</p></details>
 <details data-part id="uninstall"><summary>Remove OdWarden</summary>
 <p><code>odwarden uninstall</code> removes the check of commits and the files for AI agents from a repository, and lists what stays. Your own hooks, texts and settings are kept.</p></details>
 <details data-part id="dashboard"><summary>Use this dashboard</summary>
@@ -60,17 +67,23 @@ addons_paths = ["~/odoo/20/enterprise"]</pre></details>
 <details data-part id="settings"><summary>Settings</summary>
 <p>In <code>odwarden.toml</code> at the top of the repository, or for all projects in <code>~/.config/odwarden/odwarden.toml</code>. The page <a href="/settings">Settings</a> shows what is used.</p>
 <pre>[ai]
-provider = "claude-code"      # or "none"
+provider = "claude-code"      # or "none"; "claude-api" only in ~/.config/odwarden
 model = "sonnet"
 timeout_sec = 90              # for one question
 on_ai_error = "warn"          # or "block"
 daily_token_limit = 500000    # optional
+max_cost_usd = 1.0            # optional, for one check
 
 [policy]                      # only in the repository
 block_on = ["blocker"]        # add "warning" to be strict
+stable_policy = false         # true: also check the rules for released versions
 
 [storage]                     # only in ~/.config/odwarden
-keep_prompts_days = 90</pre></details>
+keep_prompts_days = 90
+
+[try]                         # only in ~/.config/odwarden
+python = "~/odoo/20/venv/bin/python"
+odoo_conf = "~/odoo/20/odoo.conf"</pre></details>
 </section>
 <section data-group>
 <h2>Privacy</h2>
@@ -83,7 +96,7 @@ keep_prompts_days = 90</pre></details>
 <section data-group>
 <h2>Troubleshooting</h2>
 <details data-part id="no-ai"><summary>Why did the AI review not run?</summary>
-<p>The scan says why under “AI review”. <strong>Skipped:</strong> a local check found a blocker; solve it first, or use <code>odwarden check --full</code>. <strong>Not needed:</strong> no changed file has rules. <strong>Limit reached:</strong> the daily token limit is used up. <strong>Incomplete:</strong> Claude Code is missing, not logged in, offline, too slow, or the limit of your plan is reached. Start <code>claude</code> once to see if it works.</p></details>
+<p>The scan says why under “AI review”. <strong>Skipped:</strong> a local check found a blocker; solve it first, or use <code>odwarden check --full</code>. <strong>Not needed:</strong> no changed file has rules. <strong>Limit reached:</strong> the daily token limit is used up, or the spending limit for one check (<code>max_cost_usd</code>). <strong>Incomplete:</strong> Claude Code is missing, not logged in, offline, too slow, or the limit of your plan is reached. Start <code>claude</code> once to see if it works.</p></details>
 <details data-part id="names"><summary>Names were not checked</summary>
 <p>A module in <code>depends</code> was not found, so OdWarden does not guess. <code>odwarden doctor</code> says which one and what to set.</p></details>
 <details data-part id="refused"><summary>The dashboard refuses my browser</summary>

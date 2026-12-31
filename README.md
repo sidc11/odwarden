@@ -147,6 +147,71 @@ stay. To change that, write in `~/.config/odwarden/odwarden.toml`:
 keep_prompts_days = 30
 ```
 
+## Check pull requests
+
+A hook can be skipped, a check in CI cannot. Copy [the example for GitHub](examples/ci/github.yml) or
+[for GitLab](examples/ci/gitlab.yml). It checks all commits of the branch with
+`odwarden check --base`, and shows problems on the changed lines. Then make the check required
+in the settings of your repository. A pull request can also change `odwarden.toml` or the workflow
+itself, so let somebody approve changes to these files, for example with `CODEOWNERS`.
+
+GitHub shows at most 10 errors and 10 warnings on the lines; the log and the summary have all.
+
+The local checks need no key. For the AI review, use the Claude API with a key:
+
+```toml
+[ai]                          # only in ~/.config/odwarden/odwarden.toml: a repository
+provider = "claude-api"       # cannot choose to spend your money
+max_cost_usd = 1.0            # the most that one check may cost, at list price
+```
+
+- The key is read from the variable `ANTHROPIC_API_KEY`. It is never saved or shown.
+- It is not used for code from a fork, also when the CI service is set up wrongly. The local checks
+  still run there.
+- Before each question, OdWarden counts what the answer can cost at most. When that does not fit in
+  the limit, the question is not sent and the report says so. The limit is an estimate from list prices, so
+  set one at the provider too.
+- It needs the program `curl`.
+
+## Deeper checks
+
+`odwarden check --deep` lets the AI follow the code: who calls a changed method, what an overridden
+method does. It gets a temporary copy of the files that Git knows, without files that have a secret, and
+can only read and search there. It takes longer and uses more tokens, so the hook never does it. The AI
+then reads, and so sends to the provider, more than the changed code. It needs Claude Code.
+
+`odwarden try <module>` installs a module in a new PostgreSQL database, runs its tests, shows the errors
+without the call stack, and removes the database again, also after an error or Ctrl+C. It finds
+what no text check can, such as a view that cannot be combined with the one it inherits.
+
+- `--update` first installs the version of the last commit (or `--update=<commit>`), then
+  updates to your current files, as on a customer's server. `--demo` loads the demo data too.
+- It never uses an existing database: the name is new and random, `odwarden_test_...`.
+- It runs the code of the module with your rights, so use it only with code that you trust.
+
+```toml
+[try]                         # only in ~/.config/odwarden/odwarden.toml
+python = "~/odoo/20/venv/bin/python"       # the Python with the libraries of Odoo
+odoo_conf = "~/odoo/20/odoo.conf"          # only its connection to PostgreSQL is used
+```
+
+## Commit messages
+
+`odwarden hook install --message` also checks that a commit message has
+[the format of Odoo](rulepacks/odoo-20/skills/odoo-git/SKILL.md): `[FIX] sale: keep the discount`, an empty
+line, and why the change is made. `odwarden message suggest "keep the discount"` writes the tag and the
+module for what is staged. It uses no AI and leaves the reason to you.
+
+## Released versions
+
+For modules that customers already use, switch on the rules of `odoo-stable-policy` in `odwarden.toml`. They
+stop a changed public method, new models and stored fields, removed XML ids and `.pot` files:
+
+```toml
+[policy]
+stable_policy = true
+```
+
 ## AI agents
 
 Every check writes the confirmed problems to `.odwarden/report.md`, as a list of tasks. Git
@@ -170,6 +235,7 @@ program can hide what it runs.
 | `odwarden check --module <name>` | One whole module |
 | `odwarden check --base <ref>` | The commits of this branch, for example `--base main` |
 
+- `--deep` lets the AI read and search the project; see below.
 - `--local` runs no AI; `--full` runs it even when a local check already blocks.
 - `odwarden wrong <id>` removes a wrong finding for good.
 - `odwarden eval` measures the AI review with the prepared changes in `evaluation/`. It uses
@@ -178,10 +244,10 @@ program can hide what it runs.
 - `odwarden stats` shows tokens and cost by day and by type of check.
 - `odwarden rules show` tells which rules are used. `odwarden rules update --from <odoo path>`
   imports newer ones after showing the difference.
-- `--format text`, `json` or `md` selects the output.
+- `--format text`, `json`, `md`, `github` or `gitlab` selects the output.
 - Exit code 0 means passed, 1 blocked, 2 that OdWarden itself failed, 130 stopped.
 - `odwarden doctor` checks Git, the hook, Claude Code, the Odoo source, the rules and the modules.
-- `odwarden hook install`, `status` and `uninstall` change only the Git hook.
+- `odwarden hook install`, `status` and `uninstall` change only the Git hooks.
 
 Settings are in `odwarden.toml` at the root of the repository. All of them are optional:
 

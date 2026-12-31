@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 
 use crate::git::Repo;
-use crate::git::hooks::{HookFile, Installed, Status};
+use crate::git::hooks::{HookFile, Installed, Kind, Status};
 
 #[derive(clap::Subcommand)]
 pub enum Action {
@@ -13,18 +13,24 @@ pub enum Action {
         /// Every repository that uses that folder is then checked too
         #[arg(long)]
         shared: bool,
+        /// Also check that commit messages have the format of Odoo:
+        /// `[TAG] module: summary`, and why the change is made
+        #[arg(long)]
+        message: bool,
     },
-    /// Remove the check and restore the hook that was there before
+    /// Remove the checks and restore the hook that was there before
     Uninstall,
     /// Show whether commits are checked (exit code 0 = yes, 1 = no)
     Status,
 }
 
 pub fn run(action: Action) -> Result<ExitCode> {
-    let hook = HookFile::locate(&Repo::discover()?)?;
+    let repo = Repo::discover()?;
+    let hook = HookFile::locate(&repo, Kind::Commit)?;
+    let of_message = HookFile::locate(&repo, Kind::Message)?;
     let path = hook.path().display();
     match action {
-        Action::Install { shared } => {
+        Action::Install { shared, message } => {
             let program = std::env::current_exe()?;
             match hook.install(&program, shared)? {
                 Installed::New => println!("Commits are now checked: {path}"),
@@ -36,8 +42,22 @@ pub fn run(action: Action) -> Result<ExitCode> {
                 Installed::Unchanged => println!("Already installed: {path}"),
                 Installed::Refreshed => println!("Already installed, updated: {path}"),
             }
+            // An installed one is kept up to date without the option.
+            if message || is_installed(&of_message)? {
+                of_message.install(&program, shared)?;
+                println!(
+                    "Commit messages are checked: {}",
+                    of_message.path().display()
+                );
+            }
         }
         Action::Uninstall => {
+            if of_message.uninstall()? {
+                println!(
+                    "Commit messages are no longer checked: {}",
+                    of_message.path().display()
+                );
+            }
             if hook.uninstall()? {
                 println!("Commits are no longer checked: {path}");
             } else {
@@ -45,7 +65,12 @@ pub fn run(action: Action) -> Result<ExitCode> {
             }
         }
         Action::Status => match hook.status()? {
-            Status::Installed => println!("Installed: {path}"),
+            Status::Installed => {
+                println!("Installed: {path}");
+                if is_installed(&of_message)? {
+                    println!("Installed: {}", of_message.path().display());
+                }
+            }
             Status::NotExecutable => {
                 println!("Installed, but Git skips it because it is not executable: {path}");
                 return Ok(ExitCode::from(1));
@@ -61,4 +86,11 @@ pub fn run(action: Action) -> Result<ExitCode> {
         },
     }
     Ok(ExitCode::SUCCESS)
+}
+
+pub fn is_installed(hook: &HookFile) -> Result<bool> {
+    Ok(matches!(
+        hook.status()?,
+        Status::Installed | Status::NotExecutable
+    ))
 }

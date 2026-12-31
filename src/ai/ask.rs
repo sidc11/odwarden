@@ -16,6 +16,10 @@ use crate::policy::identity::digest;
 
 /// Questions that run at the same time.
 pub const PARALLEL: usize = 3;
+/// Time until a question looks again if there is money for it.
+const WAIT: Duration = Duration::from_millis(50);
+const TOKEN_LIMIT: &str = "the daily token limit is reached (`daily_token_limit`)";
+const COST_LIMIT: &str = "the spending limit for one check is reached (`max_cost_usd`)";
 
 pub struct Question {
     /// Kind of check, for the statistics.
@@ -61,11 +65,16 @@ pub struct Asker<'a> {
     progress: Progress<'a>,
     /// Tokens of today. Only counted when there is a daily limit.
     used: u64,
+    /// The content of the project, when the AI can read it.
+    pub project: Option<&'a str>,
     pub calls: Vec<Call>,
     pub failures: Vec<Failure>,
     /// Good answers that are not saved yet, by key.
     pub learned: Vec<(String, Value)>,
-    pub over_budget: bool,
+    /// Which limit is reached.
+    pub over_budget: Option<&'static str>,
+    /// Money for the questions of this scan, in US dollars.
+    spent: f64,
     /// The remaining questions would fail too.
     halted: bool,
 }
@@ -78,7 +87,10 @@ struct Shared {
     failures: Vec<Failure>,
     used: u64,
     halted: bool,
-    over_budget: bool,
+    over_budget: Option<&'static str>,
+    spent: f64,
+    /// What the questions that run now can cost at most.
+    reserved: f64,
 }
 
 impl<'a> Asker<'a> {
@@ -97,10 +109,12 @@ impl<'a> Asker<'a> {
             stop,
             progress,
             used: used_today,
+            project: None,
             calls: Vec::new(),
             failures: Vec::new(),
             learned: Vec::new(),
-            over_budget: false,
+            over_budget: None,
+            spent: 0.0,
             halted: false,
         }
     }
@@ -108,7 +122,8 @@ impl<'a> Asker<'a> {
     /// A key for everything that decides about an answer.
     pub fn key(&self, parts: &[&str]) -> String {
         let own = [prompt::VERSION, self.provider.name(), &self.config.model];
-        digest(own.iter().chain(parts))
+        // Another file of the project can change the answer of a deep review.
+        digest(own.iter().chain(parts).chain(self.project.as_slice()))
     }
 
     pub fn recall(&self, key: &str) -> Option<Value> {
@@ -150,7 +165,9 @@ impl<'a> Asker<'a> {
             failures: Vec::new(),
             used: self.used,
             halted: self.halted,
-            over_budget: false,
+            over_budget: None,
+            spent: self.spent,
+            reserved: 0.0,
         });
         let (provider, config, stop) = (self.provider, self.config, self.stop);
         std::thread::scope(|scope| {
@@ -161,7 +178,8 @@ impl<'a> Asker<'a> {
         let done = progress.into_inner().expect("no worker panics");
         self.used = done.used;
         self.halted = done.halted;
-        self.over_budget |= done.over_budget;
+        self.over_budget = self.over_budget.or(done.over_budget);
+        self.spent = done.spent;
         self.calls.extend(done.calls);
         self.failures.extend(done.failures);
         done.answers
@@ -176,21 +194,46 @@ fn work(
     tell: &(dyn Fn(&str, usize) + Sync),
 ) {
     loop {
-        let (number, key, question) = {
+        let (number, key, question, reserved) = {
             let mut progress = progress.lock().expect("no worker panics");
             if progress.halted || stop.load(Ordering::Relaxed) || progress.todo.is_empty() {
                 return;
             }
             let limit = config.daily_token_limit;
             if limit.is_some_and(|limit| progress.used >= limit) {
-                progress.over_budget = true;
+                progress.over_budget = Some(TOKEN_LIMIT);
                 return;
             }
-            progress.todo.pop_front().expect("checked before")
+            let (_, _, next) = progress.todo.front().expect("checked before");
+            let highest = provider.highest_cost(&request(next, config));
+            if let Some(limit) = config.max_cost_usd
+                && (progress.spent >= limit || progress.spent + progress.reserved + highest > limit)
+            {
+                if progress.reserved > 0.0 {
+                    // The others usually cost much less than they could.
+                    drop(progress);
+                    std::thread::sleep(WAIT);
+                    continue;
+                }
+                progress.over_budget = Some(COST_LIMIT);
+                return;
+            }
+            progress.reserved += highest;
+            let (number, key, question) = progress.todo.pop_front().expect("checked before");
+            (number, key, question, highest)
         };
         let (call, answer) = ask(question, provider, config, stop);
         let mut progress = progress.lock().expect("no worker panics");
         progress.used += tokens(&call.usage);
+        progress.reserved -= reserved;
+        if progress.reserved < 1e-9 {
+            progress.reserved = 0.0;
+        }
+        // Without an answer nobody knows what it cost.
+        progress.spent += match &answer {
+            Err(Failure::Timeout(_) | Failure::Offline | Failure::Stopped) => reserved,
+            _ => call.usage.cost,
+        };
         tell(call.check, progress.calls.len() + 1);
         progress.calls.push(call);
         match answer {
@@ -200,6 +243,16 @@ fn work(
                 progress.failures.push(failure);
             }
         }
+    }
+}
+
+fn request<'a>(question: &'a Question, config: &'a AiConfig) -> Request<'a> {
+    Request {
+        system: &question.system,
+        prompt: &question.prompt,
+        schema: &question.schema,
+        model: &config.model,
+        timeout: Duration::from_secs(config.timeout_sec),
     }
 }
 
@@ -217,16 +270,7 @@ fn ask(
 ) -> (Call, Result<Value, Failure>) {
     let start = Instant::now();
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let reply = provider.ask(
-        &Request {
-            system: &question.system,
-            prompt: &question.prompt,
-            schema: &question.schema,
-            model: &config.model,
-            timeout: Duration::from_secs(config.timeout_sec),
-        },
-        stop,
-    );
+    let reply = provider.ask(&request(&question, config), stop);
     let error = reply.answer.as_ref().err();
     let call = Call {
         check: question.check,

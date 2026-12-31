@@ -7,18 +7,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::ai::provider::Provider;
-use crate::ai::{self, ClaudeCode, Known, Plan, Review, Setup, Status};
-use crate::checks::{self, hints, names};
+use crate::ai::{self, ClaudeApi, ClaudeCode, Known, Plan, Review, Setup, Status};
+use crate::checks::{self, hints, names, stable};
 use crate::config::{Config, OnAiError, ProviderKind};
 use crate::diff;
+use crate::export;
 use crate::files;
 use crate::finding::{Finding, Source};
 use crate::git::Repo;
 use crate::git::snapshot::{File, Scope, Snapshot};
+use crate::index::Index;
 use crate::policy::{self, identity::digest};
 use crate::report::Report;
 use crate::rules::Pack;
@@ -44,6 +46,8 @@ pub struct Options {
     pub local: bool,
     /// Run the AI review also when the local checks already block.
     pub full: bool,
+    /// The AI can read and search the project.
+    pub deep: bool,
     /// Save the scan and write the report for AI agents.
     pub record: bool,
     /// See [`content_key`].
@@ -70,6 +74,7 @@ impl Options {
             only: None,
             local: false,
             full: false,
+            deep: false,
             record: true,
             content_key: None,
             progress: Box::new(|_| {}),
@@ -103,6 +108,7 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         only,
         local,
         full,
+        deep,
         record,
         content_key,
         progress,
@@ -121,7 +127,11 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
         snapshot.files.retain(|file| only.contains(&file.path));
         snapshot.too_large.retain(|path| only.contains(path));
     }
-    let index = load_index(&repo, &config, &scope, &snapshot)?;
+    let mut index = load_index(&repo, &config, &scope, &snapshot)?;
+    if index.is_none() && config.policy.stable_policy && !snapshot.files.is_empty() {
+        index = Some(Index::load(&repo, &config, &scope)?);
+    }
+    let scope = Arc::new(scope);
 
     let mut store = Store::open();
     let known = store.as_ref().map(|store| known(store, &repo));
@@ -129,10 +139,16 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
     let is_off = local || config.ai.provider == ProviderKind::None;
     let checks = {
         let (repo, config, pack) = (Arc::clone(&repo), Arc::clone(&config), Arc::clone(&pack));
-        let known = Arc::clone(&known);
+        let (known, scope) = (Arc::clone(&known), Arc::clone(&scope));
         move || {
             let names = index.as_ref().map(|index| names::check(&snapshot, index));
-            let names = names.unwrap_or_default();
+            let mut names = names.unwrap_or_default();
+            if config.policy.stable_policy
+                && !whole
+                && let Some(index) = &index
+            {
+                names.findings.extend(stable::check(&snapshot, index));
+            }
             let outcome = checks::run(&snapshot, &names.findings, &known.wrong);
             let blocked = policy::blocks(&config.policy, &outcome.findings);
             let next = if is_off {
@@ -165,12 +181,13 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
             if plan.is_empty() {
                 Review::without_calls(Status::NotNeeded)
             } else {
-                let claude = ClaudeCode::new(program())?;
-                provider = Some(claude.name());
+                let (ai, project) = connect(&repo, &config, deep.then_some(&*scope))?;
+                provider = Some(ai.name());
                 let done = ask(
                     plan,
                     &files,
-                    &claude,
+                    ai.as_ref(),
+                    project.as_deref(),
                     &config,
                     &pack,
                     &known,
@@ -261,6 +278,28 @@ pub fn scan(repo: Repo, options: Options) -> Result<Done> {
     })
 }
 
+/// The AI from the settings. For a deep review it gets a copy of the project in
+/// the version of `deep`, whose fingerprint is returned too.
+fn connect(
+    repo: &Repo,
+    config: &Config,
+    deep: Option<&Scope>,
+) -> Result<(Box<dyn Provider>, Option<String>)> {
+    let is_api = config.ai.provider == ProviderKind::ClaudeApi;
+    Ok(match deep {
+        Some(_) if is_api => {
+            bail!("`--deep` needs the provider `claude-code`; the API provider cannot read files")
+        }
+        Some(scope) => {
+            let copy = |folder: &Path| export::for_review(repo, scope, folder);
+            let (claude, project) = ClaudeCode::deep(program(), copy)?;
+            (Box::new(claude), Some(project))
+        }
+        None if is_api => (Box::new(ClaudeApi::new()?), None),
+        None => (Box::new(ClaudeCode::new(program())?), None),
+    })
+}
+
 /// Recognizes the same staged content, checked in the same way.
 pub fn content_key(repo: &Repo) -> Result<String> {
     let (config, _) = Config::load(&repo.root)?;
@@ -276,6 +315,12 @@ pub fn content_key(repo: &Repo) -> Result<String> {
 
 /// The folder ignores itself, so the user's own `.gitignore` does not change.
 fn write_report(root: &Path, report: &Report) -> Result<()> {
+    prepare_folder(root)?;
+    files::replace(&root.join(REPORT), report.fix_list().as_bytes(), 0o600)
+}
+
+/// Makes the folder for files about the last run, which Git ignores.
+pub fn prepare_folder(root: &Path) -> Result<()> {
     let path = root.join(REPORT);
     let folder = path.parent().expect("the report is in a folder");
     if folder.is_symlink() {
@@ -286,7 +331,7 @@ fn write_report(root: &Path, report: &Report) -> Result<()> {
     if ignore.symlink_metadata().is_err() {
         files::replace(&ignore, IGNORE, 0o644)?;
     }
-    files::replace(&path, report.fix_list().as_bytes(), 0o600)
+    Ok(())
 }
 
 /// What to do after the local checks.
@@ -316,6 +361,7 @@ fn ask(
     plan: Plan,
     files: &[File],
     provider: &dyn Provider,
+    project: Option<&str>,
     config: &Config,
     pack: &Pack,
     known: &Known,
@@ -345,6 +391,7 @@ fn ask(
         used_today: used,
         stop,
         progress,
+        project,
     };
     let outcome = ai::review(plan, files, &setup);
     finished.store(true, Ordering::Relaxed);

@@ -5,9 +5,10 @@
 //! it. Everything else is deleted.
 
 pub mod ask;
+pub mod claude_api;
 pub mod claude_code;
 mod context;
-mod process;
+pub mod process;
 pub mod prompt;
 pub mod provider;
 mod validate;
@@ -30,6 +31,7 @@ use crate::rules::{Pack, mapping};
 
 use ask::{Asker, Memory, Question};
 pub use ask::{Call, Progress};
+pub use claude_api::ClaudeApi;
 pub use claude_code::ClaudeCode;
 use context::Related;
 use prompt::Job;
@@ -51,7 +53,7 @@ pub enum Status {
     NotNeeded,
     /// Proven problems have to be fixed first.
     Skipped,
-    /// The daily token limit is reached.
+    /// The daily token limit or the spending limit is reached.
     Budget,
     /// Something went wrong, or the change is too large.
     Incomplete,
@@ -201,6 +203,8 @@ pub struct Setup<'a> {
     pub stop: &'a AtomicBool,
     /// Told about every answer.
     pub progress: Progress<'a>,
+    /// For a deep review: the fingerprint of the project that the AI can read.
+    pub project: Option<&'a str>,
 }
 
 /// Asks everything in the plan and confirms the answers. `files` are the ones
@@ -217,6 +221,10 @@ pub fn review(mut plan: Plan, files: &[File], setup: &Setup) -> Outcome {
         stop,
         setup.progress,
     );
+    asker.project = setup.project;
+    if setup.project.is_some() {
+        plan.jobs.iter_mut().for_each(Job::deep);
+    }
     let questions = plan.jobs.iter().map(|job| Question {
         check: job.pass.name(),
         system: job.system.clone(),
@@ -260,8 +268,7 @@ pub fn review(mut plan: Plan, files: &[File], setup: &Setup) -> Outcome {
         (Status::Incomplete, Some(Failure::Stopped.message()))
     } else if let Some(failure) = failure {
         (Status::Incomplete, Some(failure.message()))
-    } else if asker.over_budget {
-        let reason = "the daily token limit is reached (`daily_token_limit`)";
+    } else if let Some(reason) = asker.over_budget {
         (Status::Budget, Some(reason.to_owned()))
     } else if is_too_large {
         let reason = "the change is too large, only a part of it was reviewed";
@@ -372,6 +379,7 @@ mod tests {
                     used_today: 0,
                     stop: &AtomicBool::new(false),
                     progress: &|_, _, _| {},
+                    project: None,
                 },
             );
             self.saved.borrow_mut().extend(outcome.learned.clone());

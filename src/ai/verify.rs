@@ -76,7 +76,7 @@ pub fn confirm(
     let groups: Vec<&[usize]> = open.chunks(MAX_FINDINGS).collect();
     let questions = groups.iter().map(|group| {
         let group: Vec<&Candidate> = group.iter().map(|index| &candidates[*index]).collect();
-        question(&group, &code, examples)
+        question(&group, &code, examples, asker.project.is_some())
     });
     let answers = asker.ask(questions.collect());
     for (group, answer) in groups.iter().zip(answers) {
@@ -187,7 +187,12 @@ impl<'a> Code<'a> {
     }
 }
 
-fn question(candidates: &[&Candidate], code: &Code, examples: &[Example]) -> Question {
+fn question(
+    candidates: &[&Candidate],
+    code: &Code,
+    examples: &[Example],
+    is_deep: bool,
+) -> Question {
     let mut rules: Vec<&Section> = Vec::new();
     for candidate in candidates {
         if !rules.iter().any(|rule| rule.id == candidate.rule.id) {
@@ -195,6 +200,9 @@ fn question(candidates: &[&Candidate], code: &Code, examples: &[Example]) -> Que
         }
     }
     let mut system = INSTRUCTIONS.to_owned();
+    if is_deep {
+        system = system.replacen("\n# Rules\n", &format!("\n{}\n# Rules\n", prompt::DEEP), 1);
+    }
     for rule in rules {
         let _ = write!(
             system,

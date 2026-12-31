@@ -11,6 +11,12 @@ pub trait Provider: Sync {
     /// Asks one question. It must return soon after `stop` becomes true, and
     /// must leave no process behind in any case.
     fn ask(&self, request: &Request, stop: &AtomicBool) -> Reply;
+
+    /// The most that this question can cost, in US dollars, when that is known
+    /// before. It keeps several questions at the same time within a limit.
+    fn highest_cost(&self, _: &Request) -> f64 {
+        0.0
+    }
 }
 
 pub struct Request<'a> {
@@ -45,6 +51,12 @@ pub struct Usage {
 pub enum Failure {
     NotInstalled(String),
     NotLoggedIn,
+    /// There is no key for the API.
+    NoKey,
+    /// The API does not accept the key.
+    KeyRefused,
+    /// The code comes from a fork, which must not use the key.
+    Fork,
     UsageLimit,
     Offline,
     Timeout(Duration),
@@ -66,6 +78,9 @@ impl Failure {
         match self {
             Self::NotInstalled(_) => "not_installed",
             Self::NotLoggedIn => "not_logged_in",
+            Self::NoKey => "no_key",
+            Self::KeyRefused => "key_refused",
+            Self::Fork => "fork",
             Self::UsageLimit => "usage_limit",
             Self::Offline => "offline",
             Self::Timeout(_) => "timeout",
@@ -81,6 +96,9 @@ impl Failure {
             Self::NotLoggedIn => {
                 "Claude Code is not logged in; start `claude` once and log in".to_owned()
             }
+            Self::NoKey => "the variable ANTHROPIC_API_KEY is not set".to_owned(),
+            Self::KeyRefused => "the key in ANTHROPIC_API_KEY is not accepted".to_owned(),
+            Self::Fork => "the API key is not used for code from a fork".to_owned(),
             Self::UsageLimit => "the usage limit of the AI account is reached".to_owned(),
             Self::Offline => "the AI service cannot be reached".to_owned(),
             Self::Timeout(limit) => format!(

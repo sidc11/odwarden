@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use serde_json::json;
 
+use crate::ci;
 use crate::git::Repo;
 use crate::git::snapshot::Scope;
 use crate::report::Format;
@@ -12,7 +13,7 @@ use super::scan::{self, Done, Options, Step, scan};
 use super::{ScopeArgs, print, watch};
 
 /// The usual exit code after Ctrl+C. It is not 0, so a commit stops too.
-const STOPPED: u8 = 130;
+pub const STOPPED: u8 = 130;
 /// `odwarden commit` gives the number of its scan to the hook in this variable.
 pub const CHECKED: &str = "ODWARDEN_SCAN";
 
@@ -29,6 +30,10 @@ pub struct Args {
     /// Run the AI review also when the local checks already block
     #[arg(long, conflicts_with = "local")]
     full: bool,
+    /// Let the AI read and search the project, for a slower and more thorough
+    /// review. It cannot change or run anything
+    #[arg(long, conflicts_with = "local")]
+    deep: bool,
     /// Print what happens as JSON lines, for the dashboard
     #[arg(long, hide = true)]
     progress: bool,
@@ -48,7 +53,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
     let _early = if args.early {
         Some(watch::Review::begin(&repo)?)
     } else {
-        if matches!(scope, Scope::Staged) && !args.local {
+        if matches!(scope, Scope::Staged) && !args.local && !args.deep {
             watch::wait_for_review(&repo)?;
         }
         None
@@ -58,6 +63,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
         Options {
             local: args.local,
             full: args.full,
+            deep: args.deep,
             progress: if args.progress {
                 Box::new(tell)
             } else {
@@ -69,6 +75,11 @@ pub fn run(args: Args) -> Result<ExitCode> {
     if args.progress {
         print(&format!("{}\n", json!({"scan": done.id})))?;
     } else if !done.stopped {
+        match args.format {
+            Format::Github => ci::add_summary(&done.report.render(Format::Md)),
+            Format::Gitlab => eprint!("{}", done.report.render(Format::Text)),
+            _ => {}
+        }
         print(&done.report.render(args.format))?;
     }
     Ok(exit_code(&done))

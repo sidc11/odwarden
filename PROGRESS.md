@@ -1,6 +1,6 @@
 # Progress
 
-**Next: milestone 9**
+**Next: nothing planned. Ideas are under "Later" in milestone 9; the owner steps are open.**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | 6 | [Manual and AI-agent workflow](docs/milestones/06-workflow.md) | Done |
 | 7 | [Dashboard](docs/milestones/07-dashboard.md) | Done |
 | 8 | [Easy installation](docs/milestones/08-install.md) | Done |
-| 9 | [CI and deep checks](docs/milestones/09-ci-deep.md) | Not started |
+| 9 | [CI and deep checks](docs/milestones/09-ci-deep.md) | Done |
 
 ## Decisions
 - 2026-12-31: Rust; axum, askama, htmx, plain CSS, uPlot, syntect; SQLite.
@@ -201,6 +201,27 @@
   with a trusted publisher (no token). `gh` creates the tag when the owner publishes the draft.
 - Milestone 8: `THIRD-PARTY.txt` has the licences of all Rust libraries. `packaging/licences.py` writes it, CI
   checks it, and it is in the packages and in About. No new library in this milestone.
+- Milestone 9: `--format github` writes the text report between `::stop-commands::` with a random word, because reviewed
+  code could otherwise give commands to GitHub, and then one command per finding. `--format gitlab` writes a
+  Code Quality report, and the text to the error output. The examples are in `examples/ci`.
+- Milestone 9: the provider `claude-api` counts only from the settings of the user, so that a cloned repository
+  cannot spend money. `none` still always wins. `[try]` is also only read from there, because it names a program.
+- Milestone 9: the API is called with the program `curl`, not with a new library. It gets the key on its input, so
+  that the key is in no process list and no file. The API has no official library for Rust.
+- Milestone 9: the key is never used for a fork: GitHub `pull_request_target`, `workflow_run` and a pull request from
+  another repository, GitLab a merge request from another project. The local checks still run and block.
+- Milestone 9: `max_cost_usd` is for one check, 1 dollar by default with the API. Every question reserves the most
+  that it can cost before it is sent. Without a known price, a model is refused.
+- Milestone 9: `--deep` needs Claude Code, with the tools Read, Grep and Glob in a temporary copy: only reviewed
+  file types that Git knows, no file with a secret, values masked. The question and its answer in the
+  cache belong to the content of the whole copy. The hook never uses it.
+- Milestone 9: `try` uses the files on disk. The database gets a random name and is made with `CREATE DATABASE`, which
+  fails if it exists. From the settings of an Odoo server only the connection to PostgreSQL is used, and only
+  when the user names the file: a file that is found could belong to a real server.
+- Milestone 9: the check of commit messages is optional (`hook install --message`) and has only rules that a program can
+  decide. The suggestion uses no AI and never invents a reason.
+- Milestone 9: `stable_policy` is off by default and compares all changed files of a module, so that something that only
+  moved is not reported. New modules are free. Whatever is uncertain is not reported.
 
 ## Open questions
 - When to make the repository public.
@@ -304,8 +325,27 @@
 - 2026-12-31, milestone 8: the packages (6.0 MB for x86_64, 5.8 MB for arm64) were installed and used in clean containers
   without network: Debian 12 with `uv` and AlmaLinux 8 (glibc 2.28) with `pip`, arm64 emulated. `init` twice: the
   second time no file changed, not even its time. `init` finds Odoo and Enterprise on this computer in 0.17 s.
+- 2026-12-31, milestone 9, real Odoo 20 with a temporary PostgreSQL 18: `try` installed a small module with one test in
+  27 s in a debug build, and an update from the last commit with a release build in 12 s. It found an `xpath` to a group that does
+  not exist, which `odwarden check` passes, also with `--update`, and a failing test. After success, errors and
+  Ctrl+C the database was gone, and another database on the same server was still there.
+- 2026-12-31, milestone 9, real Claude Code 2.1.358 with a local fake server, so without any cost: in a deep review
+  reads of `/etc/hostname`, of the original repository and of `~/.config` were refused, `Bash` and `Write` did not exist,
+  and Read, Glob and Grep saw only the copy, without the file that has a secret.
+- 2026-12-31, milestone 9, the last 200 commits of the branch 20.0 of Odoo with `stable_policy`: the only findings were 26
+  `.pot` files in two automatic exports. Changed by hand, a removed method, a new parameter and a
+  renamed XML id in `sale` were found. Of 240 commit messages from there, 7 were refused, all correctly.
+- 2026-12-31, milestone 9: no real AI call was made. The API provider was tested only with a fake server.
 
 ## Known problems
+- The API provider was never used with a real key (owner step). Its prices are in `src/ai/claude_api.rs` and need an
+  update for new models. The spending limit is an estimate from them; one token for two bytes is assumed.
+- The examples for CI install `odwarden` from PyPI, which works only after the first version is published. They
+  were run locally, not in GitHub or GitLab.
+- A pull request can change `odwarden.toml` or the workflow itself; people must approve that (README).
+- If `odwarden try` itself is killed with `kill -9`, its database `odwarden_test_...` stays.
+- `try` runs the code of the module with the rights of the user. It is not a sandbox.
+- `stable_policy` does not see a changed meaning of a method, changed `store` in a parent, or a removed model.
 - The release workflow was checked with `actionlint`, but never run: that is an owner step. The commands in it were
   run on this computer. Runners for arm64 may cost money while the repository is private.
 - `odwarden watch` has to be started again after the computer was restarted, once per repository.
@@ -398,3 +438,11 @@
 - `tests/check.rs` measures time: do not run it at the same time as builds or other tests.
 - The files in `rulepacks/odoo-20` are made with
   `odwarden rules update --from <odoo> --to rulepacks/odoo-20`.
+- `src/ai/claude_api.rs` is the API provider, `src/ci.rs` knows the CI services, `src/export.rs` makes copies of the
+  repository. `tests/ci.rs` has the fake API server and runs the commands of `examples/ci`.
+- `src/message.rs` has the rules for commit messages, `src/checks/stable.rs` those for released versions,
+  `src/cli/try_module.rs` with `database.py` the temporary database. Their tests are in `tests/extra.rs`.
+- `prompt::DEEP` replaces the last part of the instructions for `--deep`. The normal prompts did not change, so
+  `prompt::VERSION` did not either.
+- To test `try` for real, start an own PostgreSQL with `initdb` and `pg_ctl` in a temporary folder. The user must
+  not be called `postgres`, because Odoo refuses it.

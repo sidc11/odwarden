@@ -90,7 +90,7 @@ mod tests {
     use super::*;
     use crate::rules::mapping;
 
-    const FACTS: [&str; 14] = [
+    const FACTS: [&str; 18] = [
         "syntax/python",
         "syntax/xml",
         "git/merge-marker",
@@ -105,6 +105,10 @@ mod tests {
         "odoo/file-not-in-manifest",
         "odoo/file-not-imported",
         "odoo/removed",
+        "stable/method-signature",
+        "stable/data-model",
+        "stable/removed-xml-id",
+        "stable/translation-template",
     ];
 
     /// Every rule that a finding can have is explained without an AI.

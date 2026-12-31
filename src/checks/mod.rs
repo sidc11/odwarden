@@ -5,6 +5,7 @@ pub mod hints;
 mod markers;
 pub mod names;
 pub mod secrets;
+pub mod stable;
 pub mod syntax;
 mod templates;
 pub mod tree;

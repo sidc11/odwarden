@@ -873,6 +873,7 @@ fn setting_rows(config: &Config) -> Vec<(&'static str, Rows)> {
                     "Provider",
                     match ai.provider {
                         ProviderKind::ClaudeCode => "Claude Code",
+                        ProviderKind::ClaudeApi => "Claude API",
                         ProviderKind::None => "none, the AI review is off",
                     }
                     .to_owned(),
@@ -891,6 +892,11 @@ fn setting_rows(config: &Config) -> Vec<(&'static str, Rows)> {
                     "Daily token limit",
                     ai.daily_token_limit
                         .map_or_else(|| "none".to_owned(), text::number),
+                ),
+                (
+                    "Spending limit for one check",
+                    ai.max_cost_usd
+                        .map_or_else(|| "none".to_owned(), |cost| format!("${cost}")),
                 ),
             ],
         ),
@@ -913,6 +919,15 @@ fn setting_rows(config: &Config) -> Vec<(&'static str, Rows)> {
                     } else {
                         block_on
                     },
+                ),
+                (
+                    "Rules for released versions",
+                    if config.policy.stable_policy {
+                        "on"
+                    } else {
+                        "off"
+                    }
+                    .to_owned(),
                 ),
             ],
         ),

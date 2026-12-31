@@ -4,6 +4,7 @@
 use std::fmt::Write;
 
 use serde::Serialize;
+use serde_json::json;
 
 use crate::ai::{Review, Status};
 use crate::checks::secrets::redact;
@@ -15,6 +16,10 @@ pub enum Format {
     Text,
     Json,
     Md,
+    /// Text, and marks on the changed lines of a GitHub pull request
+    Github,
+    /// A Code Quality report for GitLab; the text goes to the error output
+    Gitlab,
 }
 
 #[derive(Serialize)]
@@ -40,6 +45,8 @@ impl Report {
                 serde_json::to_string_pretty(self).expect("a report is always valid JSON") + "\n"
             }
             Format::Md => self.markdown(),
+            Format::Github => self.github(),
+            Format::Gitlab => self.gitlab(),
         })
     }
 
@@ -75,6 +82,60 @@ impl Report {
             out.push_str("\nIs a finding wrong? `odwarden wrong <id>` removes it for good.\n");
         }
         out
+    }
+
+    /// The text, then one command per finding that GitHub shows at the line.
+    fn github(&self) -> String {
+        let mut noise = [0; 16];
+        // GitHub also runs commands in the text, which has names and words from
+        // the reviewed code. Nobody can guess this word, so nobody can end the pause.
+        let is_random = getrandom::fill(&mut noise).is_ok();
+        let word: String = noise.iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut out = if is_random {
+            format!("::stop-commands::{word}\n{}::{word}::\n", self.text())
+        } else {
+            String::new()
+        };
+        for finding in &self.findings {
+            let kind = match finding.severity {
+                Severity::Blocker => "error",
+                Severity::Warning => "warning",
+            };
+            let _ = writeln!(
+                out,
+                "::{kind} file={},line={},title={}::{}",
+                escape_property(&redact(&printable(&finding.file.to_string_lossy()))),
+                finding.line,
+                escape_property(&format!("OdWarden: {}", finding.rule)),
+                escape(&redact(&describe_all(finding))),
+            );
+        }
+        out
+    }
+
+    /// <https://docs.gitlab.com/ci/testing/code_quality/>
+    fn gitlab(&self) -> String {
+        let mut seen = std::collections::HashMap::new();
+        let issues = self.findings.iter().map(|finding| {
+            // GitLab drops an issue with the same fingerprint as another one.
+            let count = seen.entry(&finding.id).or_insert(0);
+            *count += 1;
+            json!({
+                "description": describe_all(finding),
+                "check_name": finding.rule,
+                "fingerprint": format!("{}-{count}", finding.id),
+                "severity": match finding.severity {
+                    Severity::Blocker => "blocker",
+                    Severity::Warning => "minor",
+                },
+                "location": {
+                    "path": finding.file.to_string_lossy(),
+                    "lines": {"begin": finding.line},
+                },
+            })
+        });
+        let issues: Vec<_> = issues.collect();
+        serde_json::to_string_pretty(&issues).expect("it is plain data") + "\n"
     }
 
     fn markdown(&self) -> String {
@@ -192,6 +253,31 @@ pub fn fix_prompt(findings: &[Finding]) -> String {
     redact(&format!("{HOW_TO_FIX}{}", tasks(findings)))
 }
 
+/// Everything about a finding in one paragraph.
+fn describe_all(finding: &Finding) -> String {
+    let mut out = printable(&finding.message);
+    if let Some(failure) = &finding.failure {
+        let _ = write!(out, " When: {}", printable(failure));
+    }
+    let _ = write!(out, " Fix: {}", printable(&finding.fix));
+    if let Some(url) = &finding.rule_url {
+        let _ = write!(out, " Rule: {url}");
+    }
+    out
+}
+
+/// The text of a GitHub command.
+fn escape(text: &str) -> String {
+    text.replace('%', "%25")
+        .replace('\r', "%0D")
+        .replace('\n', "%0A")
+}
+
+/// A value between the name and the text of a GitHub command.
+fn escape_property(text: &str) -> String {
+    escape(text).replace(':', "%3A").replace(',', "%2C")
+}
+
 fn describe(exception: &Exception) -> String {
     printable(&format!(
         "{}:{} {} ({})",
@@ -256,6 +342,36 @@ mod tests {
     }
 
     #[test]
+    fn github_shows_findings_at_their_lines() {
+        let mut report = report("a,b:c.py");
+        report.findings[0].message = "::error::100%\n::add-mask::x".into();
+        let text = report.render(Format::Github);
+        let lines: Vec<&str> = text.lines().collect();
+        let word = lines[0].strip_prefix("::stop-commands::").unwrap();
+        let end = lines.iter().position(|line| *line == format!("::{word}::"));
+        assert_eq!(
+            lines[end.unwrap() + 1..],
+            [
+                "::error file=a%2Cb%3Ac.py,line=12,title=OdWarden%3A syntax/python::\
+              ::error::100%25\u{fffd}::add-mask::x Fix: Repair it."
+            ]
+        );
+    }
+
+    #[test]
+    fn gitlab_gets_a_code_quality_report() {
+        let mut report = report("a.py");
+        report.findings.push(report.findings[0].clone());
+        let text = report.render(Format::Gitlab);
+        let issues: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(issues[0]["location"]["lines"]["begin"], 12);
+        assert_eq!(issues[0]["severity"], "blocker");
+        assert_ne!(issues[0]["fingerprint"], issues[1]["fingerprint"]);
+        report.findings.clear();
+        assert_eq!(report.render(Format::Gitlab), "[]\n");
+    }
+
+    #[test]
     fn json_can_be_read_back() {
         let json = report("a.py").render(Format::Json);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -313,7 +429,14 @@ mod tests {
     #[test]
     fn secrets_and_control_characters_in_file_names_are_hidden() {
         let token = format!("ghp_{}", "q7Zk2Vw9Xb4Tn8Rm3Lc6Hd5Jsq7Zk2Vw9Xb4T");
-        for format in [Format::Text, Format::Json, Format::Md] {
+        let all = [
+            Format::Text,
+            Format::Json,
+            Format::Md,
+            Format::Github,
+            Format::Gitlab,
+        ];
+        for format in all {
             let text = report(&format!("{token}.py\u{1b}[2J")).render(format);
             assert!(!text.contains(&token[8..]), "{text}");
             assert!(!text.contains('\u{1b}'), "{text}");

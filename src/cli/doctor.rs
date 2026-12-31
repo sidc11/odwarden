@@ -6,11 +6,11 @@ use std::process::{Command, ExitCode};
 use anyhow::Result;
 
 use crate::agents;
-use crate::ai::claude_code;
+use crate::ai::{claude_api, claude_code};
 use crate::config::{self, Config, FILE_NAME, ProviderKind};
 use crate::detect::{self, Odoo};
 use crate::git::Repo;
-use crate::git::hooks::{HookFile, Status};
+use crate::git::hooks::{HookFile, Kind, Status};
 use crate::git::snapshot::Scope;
 use crate::index::Index;
 use crate::index::registry::Registry;
@@ -109,7 +109,7 @@ fn git(found: &mut Findings) -> Option<Repo> {
 }
 
 fn hook(repo: &Repo, found: &mut Findings) -> Result<()> {
-    let hook = HookFile::locate(repo)?;
+    let hook = HookFile::locate(repo, Kind::Commit)?;
     let path = hook.path().display();
     let fix = if hook.is_shared() {
         "`odwarden hook install --shared` checks all repositories that use this folder"
@@ -155,6 +155,10 @@ fn claude(config: &Config, found: &mut Findings) {
         found.ok("AI review: switched off in the settings");
         return;
     }
+    if config.ai.provider == ProviderKind::ClaudeApi {
+        api(config, found);
+        return;
+    }
     let program = program();
     let without = "\nor write `provider = \"none\"` below `[ai]` in the settings; the local checks \
                    work without it";
@@ -191,6 +195,33 @@ fn claude(config: &Config, found: &mut Findings) {
         ));
     } else {
         found.ok(&format!("{name}, logged in, model {}", config.ai.model));
+    }
+}
+
+/// Looks only at this computer: a question to the API would cost money.
+fn api(config: &Config, found: &mut Findings) {
+    let has_key = std::env::var_os(claude_api::KEY).is_some_and(|key| !key.is_empty());
+    let has_curl = Command::new("curl").arg("--version").output().is_ok();
+    if !has_curl {
+        found.problem(
+            "Claude API: the program `curl` was not found",
+            "install the package `curl` of your Linux distribution",
+            &[],
+        );
+    }
+    if !has_key {
+        found.problem(
+            &format!("Claude API: the variable {} is not set", claude_api::KEY),
+            "set it in your CI service as a secret variable, never in a file of the repository",
+            &[],
+        );
+    }
+    if has_curl && has_key {
+        found.ok(&format!(
+            "Claude API with a key, model {}, at most ${} for one check",
+            config.ai.model,
+            config.ai.max_cost_usd.unwrap_or_default()
+        ));
     }
 }
 

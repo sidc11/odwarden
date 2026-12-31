@@ -132,6 +132,7 @@ claude -p --model sonnet --tools "" --strict-mcp-config --setting-sources "" \
   can benefit from prompt caching.
 - `--bare` is not used by default: it ignores the normal Claude Code login and
   needs an API key.
+- Only `check --deep` uses `--tools Read,Grep,Glob`, in a temporary copy of the project.
 
 **Test already done** on this computer (Claude Code 2.1.358, Sonnet, one
 6-line diff, no skill text included):
@@ -147,7 +148,7 @@ Real scans will be larger and slower because they include rules and context.
 Milestones 4 and 5 measure this on real commits before speed targets are fixed.
 
 The AI connection sits behind a small provider interface. Claude Code comes
-first; the Claude API (for CI) and Codex can be added later.
+first. The Claude API with a key is there for CI, with a spending limit; Codex can be added later.
 
 ## 5. Only confirmed problems are reported
 

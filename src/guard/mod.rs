@@ -117,7 +117,9 @@ fn odwarden(words: &[Option<String>]) -> Option<&'static str> {
 /// The hook itself, or the folder with it.
 fn is_hook_file(path: &str) -> bool {
     let path = path.trim_end_matches(['/', '*']);
-    path.ends_with(".git/hooks") || path.contains(".git/hooks/pre-commit")
+    path.ends_with(".git/hooks")
+        || path.contains(".git/hooks/pre-commit")
+        || path.contains(".git/hooks/commit-msg")
 }
 
 fn is_hooks_path(text: &str) -> bool {

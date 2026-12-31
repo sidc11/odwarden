@@ -431,7 +431,7 @@ fn every_command_in_the_help_exists() {
         }
         mentioned.insert(words[0].to_owned());
         let mut rest = &words[1..];
-        if ["hook", "agents", "rules"].contains(&words[0]) {
+        if ["hook", "agents", "rules", "message"].contains(&words[0]) {
             if !of_command.contains(words[1]) {
                 missing.push(found[1].to_owned());
             }

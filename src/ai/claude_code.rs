@@ -1,6 +1,9 @@
 //! Claude Code as a program that answers one question. It gets no tools, none
 //! of the user's settings and an empty folder to work in, so that text in the
 //! reviewed code cannot make it do anything.
+//!
+//! Only for `odwarden check --deep` it can read and search, in a copy of the
+//! project and nowhere else. It still cannot change or run anything.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -37,11 +40,19 @@ const NEEDED: [&str; 4] = [
 ];
 const STATE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_DETAIL: usize = 300;
+/// The name of the folder with the copy of the project.
+const PROJECT: &str = "project";
+/// What it may use for a deep review.
+const READ_ONLY: &str = "Read,Grep,Glob";
+/// Reading other files takes more time than one answer.
+const DEEP_TIME: u32 = 5;
 
 pub struct ClaudeCode {
     program: PathBuf,
     folder: TempDir,
     asked: AtomicUsize,
+    /// The copy of the project is in the folder `project`.
+    is_deep: bool,
 }
 
 impl ClaudeCode {
@@ -52,7 +63,21 @@ impl ClaudeCode {
             program,
             folder,
             asked: AtomicUsize::new(0),
+            is_deep: false,
         })
+    }
+
+    /// For a deep review. `copy` writes the project into the given folder.
+    pub fn deep(
+        program: PathBuf,
+        copy: impl FnOnce(&Path) -> Result<String>,
+    ) -> Result<(Self, String)> {
+        let mut provider = Self::new(program)?;
+        let project = provider.folder.path().join(PROJECT);
+        std::fs::create_dir(&project)?;
+        let content = copy(&project)?;
+        provider.is_deep = true;
+        Ok((provider, content))
     }
 
     fn command(&self, request: &Request) -> std::io::Result<Command> {
@@ -61,9 +86,14 @@ impl ClaudeCode {
         let rules = self.folder.path().join(format!("rules-{number}.md"));
         std::fs::write(&rules, request.system)?;
         let mut command = Command::new(&self.program);
+        let (folder, tools) = if self.is_deep {
+            (PROJECT, READ_ONLY)
+        } else {
+            ("empty", "")
+        };
         command
-            .current_dir(self.folder.path().join("empty"))
-            .args(["-p", "--tools", "", "--strict-mcp-config"])
+            .current_dir(self.folder.path().join(folder))
+            .args(["-p", "--tools", tools, "--strict-mcp-config"])
             .args(["--setting-sources", "", "--disable-slash-commands"])
             .args(["--no-session-persistence", "--output-format", "json"])
             .args(["--model", request.model])
@@ -71,6 +101,10 @@ impl ClaudeCode {
             .arg(rules)
             .args(["--json-schema", &request.schema.to_string()]);
         clean(&mut command);
+        if self.is_deep {
+            // Whatever needs a permission is refused, such as files elsewhere.
+            command.args(["--permission-mode", "manual"]);
+        }
         // By default it keeps trying for minutes when there is no connection.
         if std::env::var_os(RETRIES).is_none() {
             command.env(RETRIES, "2");
@@ -144,7 +178,8 @@ impl Provider for ClaudeCode {
                 };
             }
         };
-        let done = process::run(&mut command, request.prompt, request.timeout, stop);
+        let timeout = request.timeout * if self.is_deep { DEEP_TIME } else { 1 };
+        let done = process::run(&mut command, request.prompt, timeout, stop);
         let result = result(&done.stdout);
         let usage = result.as_ref().map(usage).unwrap_or_default();
         let answer = match done.end {
@@ -153,7 +188,7 @@ impl Provider for ClaudeCode {
             ),
             End::Failed(_) => Err(Failure::Other(shorten(&done.stderr))),
             End::Stopped => Err(Failure::Stopped),
-            End::Timeout => Err(Failure::Timeout(request.timeout)),
+            End::Timeout => Err(Failure::Timeout(timeout)),
             End::Exited(success) => answer(result, success, &done.stderr),
         };
         let mut raw = done.stdout;

@@ -15,10 +15,10 @@
 - Optional `odoo-stable-policy` checks.
 
 ## Done when
-- [ ] `check --base` fails for a branch with a blocker, including a commit made
+- [x] `check --base` fails for a branch with a blocker, including a commit made
       with `--no-verify`, using the same commands as the CI example.
-- [ ] The Claude API provider passes its tests against a fake server.
-- [ ] `try` finds a broken view that text checks miss, and cleans up.
+- [x] The Claude API provider passes its tests against a fake server.
+- [x] `try` finds a broken view that text checks miss, and cleans up.
 
 ## Owner steps
 - [ ] Add an API key as a CI secret and try the provider with real calls.

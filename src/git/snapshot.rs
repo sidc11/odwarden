@@ -47,6 +47,8 @@ pub struct Snapshot {
     pub files: Vec<File>,
     /// Files that were too large to check.
     pub too_large: Vec<PathBuf>,
+    /// The last version of text files that the change deletes.
+    pub deleted: Vec<Previous>,
 }
 
 pub struct File {
@@ -165,6 +167,7 @@ impl Snapshot {
         Self {
             files: Vec::new(),
             too_large: Vec::new(),
+            deleted: Vec::new(),
         }
     }
 
@@ -173,11 +176,11 @@ impl Snapshot {
     fn from_changes(repo: &Repo, changes: Vec<RawChange>) -> Result<Self> {
         let changes: Vec<RawChange> = changes
             .into_iter()
-            .filter(|change| change.status != b'D' && is_regular(&change.new_mode))
+            .filter(|change| change.status == b'D' || is_regular(&change.new_mode))
             .collect();
         let mut ids = BTreeSet::new();
         for change in &changes {
-            if !change.new_id.is_empty() && !is_null(&change.new_id) {
+            if change.status != b'D' && !change.new_id.is_empty() && !is_null(&change.new_id) {
                 ids.insert(change.new_id.as_str());
             }
             if has_previous(change) {
@@ -196,7 +199,10 @@ impl Snapshot {
                     path: change.old_path,
                     content: content.clone(),
                 });
-            if change.new_id.is_empty() {
+            if change.status == b'D' {
+                let previous = previous.filter(|old| is_text(&old.content));
+                snapshot.deleted.extend(previous);
+            } else if change.new_id.is_empty() {
                 snapshot.add_file_from_disk(repo, change.path, previous)?;
             } else if is_null(&change.new_id) {
                 // Unmerged or only announced with `git add -N`: nothing is staged.
@@ -278,7 +284,7 @@ fn has_previous(change: &RawChange) -> bool {
 }
 
 /// The same test as Git uses. Git LFS pointers stand for a binary file.
-fn is_text(content: &[u8]) -> bool {
+pub fn is_text(content: &[u8]) -> bool {
     let start = &content[..content.len().min(8000)];
     !start.contains(&0) && !content.starts_with(b"version https://git-lfs.github.com/spec/")
 }
@@ -328,7 +334,7 @@ pub struct Listed {
 pub fn list_versions(repo: &Repo, scope: &Scope) -> Result<Vec<Listed>> {
     let output = match scope {
         Scope::Staged => repo.git(["ls-files", "--stage", "-z", "--full-name"])?,
-        Scope::Base(_) => repo.git(["ls-tree", "-r", "-z", "--full-tree", "HEAD"])?,
+        Scope::Base(_) => return tree(repo, "HEAD"),
         Scope::Working | Scope::Files(_) | Scope::Module(_) => {
             let files = list_files(repo, &["--cached", "--others"], &[])?;
             return Ok(files
@@ -337,6 +343,18 @@ pub fn list_versions(repo: &Repo, scope: &Scope) -> Result<Vec<Listed>> {
                 .collect());
         }
     };
+    parse_list(&output)
+}
+
+/// All files of a commit.
+pub fn tree(repo: &Repo, revision: &str) -> Result<Vec<Listed>> {
+    let Some(commit) = repo.commit_id(revision)? else {
+        bail!("`{revision}` is not a known branch or commit; is it fetched?");
+    };
+    parse_list(&repo.git(["ls-tree", "-r", "-z", "--full-tree", &commit])?)
+}
+
+fn parse_list(output: &[u8]) -> Result<Vec<Listed>> {
     let mut files = Vec::new();
     for line in output
         .split(|&byte| byte == 0)
@@ -383,7 +401,7 @@ fn or_dot(path: &Path) -> PathBuf {
     }
 }
 
-fn find_module(repo: &Repo, name: &str, addons_paths: &[PathBuf]) -> Result<PathBuf> {
+pub fn find_module(repo: &Repo, name: &str, addons_paths: &[PathBuf]) -> Result<PathBuf> {
     let mut parts = Path::new(name).components();
     if !matches!(
         (parts.next(), parts.next()),

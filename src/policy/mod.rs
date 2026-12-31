@@ -23,6 +23,12 @@ mod tests {
         let findings = [Finding::fact("r", Path::new("a"), 1, String::new(), "")];
         assert!(blocks(&Policy::default(), &findings));
         assert!(!blocks(&Policy::default(), &[]));
-        assert!(!blocks(&Policy { block_on: vec![] }, &findings));
+        assert!(!blocks(
+            &Policy {
+                block_on: vec![],
+                ..Policy::default()
+            },
+            &findings
+        ));
     }
 }

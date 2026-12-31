@@ -79,14 +79,17 @@ impl TestRepo {
         let mut command = Command::new(program);
         // The tests may themselves run inside a Git hook.
         for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("GIT_") {
-                command.env_remove(name);
+            let name = name.to_string_lossy();
+            // Also inside a CI service, which must not look like the tested one.
+            let of_ci = ["GIT_", "GITHUB_", "CI_", "ODWARDEN_", "ANTHROPIC_"];
+            if of_ci.iter().any(|start| name.starts_with(start)) {
+                command.env_remove(&*name);
             }
         }
         command
             .args(args)
             .current_dir(folder)
-            .env_remove("ODWARDEN_HOOK")
+            .env_remove("VIRTUAL_ENV")
             .env("HOME", self.temp.path())
             .env("XDG_CONFIG_HOME", self.temp.path().join(".config"))
             .env("XDG_CACHE_HOME", self.temp.path().join(".cache"))

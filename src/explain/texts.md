@@ -119,6 +119,39 @@ Bad:
 Good:
     <list><field name="name" invisible="state == 'draft'"/></list>
 
+# stable/method-signature
+Modules that you do not know can override or call a public method. A released version must keep its name and its parameters. This rule is only checked with `stable_policy = true`.
+Risk: after an update, a module of a customer stops with an error.
+Bad:
+    def confirm(self, notify):  # was: def confirm(self)
+Good:
+    def confirm(self):
+        notify = self.env.context.get("notify")
+
+# stable/data-model
+A server gets a new version of the code first, and many never update the database. New models, new stored fields and other types need that update. This rule is only checked with `stable_policy = true`.
+Risk: every page that uses the model fails, because PostgreSQL does not have the column.
+Bad:
+    is_urgent = fields.Boolean()  # new in a released version
+Good:
+    is_urgent = fields.Boolean(compute="_compute_is_urgent")
+
+# stable/removed-xml-id
+Databases and other modules refer to records by their XML id. A released version must keep it. This rule is only checked with `stable_policy = true`.
+Risk: a module that inherits the view can no longer be installed or updated.
+Bad:
+    <!-- the record view_order_form is deleted -->
+Good:
+    <record id="view_order_form" model="ir.ui.view">
+
+# stable/translation-template
+The terms for translators are exported by Odoo itself. A fix for a released version must not change `.pot` files. This rule is only checked with `stable_policy = true`.
+Risk: the next export overwrites the change, and merging becomes difficult.
+Bad:
+    git add shop/i18n/shop.pot
+Good:
+    git restore --staged shop/i18n/shop.pot
+
 # odoo-security/access-control
 Access rules decide who can read, create, change and delete records. Something here gives more people, or more operations, than needed.
 Risk: a portal user or a visitor reads or changes data of other people.

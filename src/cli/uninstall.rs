@@ -9,9 +9,10 @@ use anyhow::{Context, Result};
 use crate::agents::{self, Change};
 use crate::config::{self, FILE_NAME};
 use crate::git::Repo;
-use crate::git::hooks::{HookFile, Status};
+use crate::git::hooks::{HookFile, Kind};
 use crate::{index, store};
 
+use super::hook::is_installed;
 use super::scan::{IGNORE, REPORT};
 use super::{confirm, print};
 
@@ -24,13 +25,19 @@ pub struct Args {
 
 pub fn run(args: &Args) -> Result<ExitCode> {
     let repo = Repo::discover()?;
-    let hook = HookFile::locate(&repo)?;
-    let has_hook = matches!(hook.status()?, Status::Installed | Status::NotExecutable);
+    let mut hooks = Vec::new();
+    for kind in [Kind::Commit, Kind::Message] {
+        let hook = HookFile::locate(&repo, kind)?;
+        if is_installed(&hook)? {
+            hooks.push(hook);
+        }
+    }
+    let (shared, own): (Vec<_>, Vec<_>) = hooks.iter().partition(|hook| hook.is_shared());
     let edits = agents::plan_uninstall(&repo.root)?;
     let report = repo.root.join(REPORT);
 
     let mut out = String::new();
-    if has_hook && !hook.is_shared() {
+    for hook in &own {
         let _ = writeln!(
             out,
             "  the check in {}; a hook that was there before stays",
@@ -58,7 +65,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             print("\n")?;
             return Ok(ExitCode::from(1));
         }
-        if !hook.is_shared() {
+        for hook in own {
             hook.uninstall()?;
         }
         for edit in &edits {
@@ -69,7 +76,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
     } else {
         print("OdWarden is not installed in this repository.\n")?;
     }
-    if has_hook && hook.is_shared() {
+    for hook in shared {
         print(&format!(
             "\nNote: the check in {} stays, because other repositories may use it too.\nRun \
              `odwarden hook uninstall` to remove it for all of them.\n",

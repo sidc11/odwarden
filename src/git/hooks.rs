@@ -1,4 +1,4 @@
-//! Installs the `pre-commit` hook next to whatever is already there.
+//! Installs the `pre-commit` hook, and the optional `commit-msg` hook, next to whatever is already there.
 //!
 //! - No hook yet: a small script is written.
 //! - An executable shell script: a marked block is inserted at its top. The
@@ -20,9 +20,34 @@ use crate::files;
 const BEGIN: &[u8] = b"# >>> odwarden >>>\n";
 const END: &[u8] = b"# <<< odwarden <<<\n";
 const SHEBANG: &[u8] = b"#!/bin/sh\n";
-const ORIGINAL: &str = "pre-commit.odwarden-original";
+
+/// The hooks that OdWarden can install.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Checks the staged content.
+    Commit,
+    /// Checks the commit message.
+    Message,
+}
+
+impl Kind {
+    fn file(self) -> &'static str {
+        match self {
+            Self::Commit => "pre-commit",
+            Self::Message => "commit-msg",
+        }
+    }
+
+    fn command(self) -> &'static [u8] {
+        match self {
+            Self::Commit => b"check --staged",
+            Self::Message => b"message check \"$1\"",
+        }
+    }
+}
 
 pub struct HookFile {
+    kind: Kind,
     path: PathBuf,
     /// The hooks folder is outside this repository, so others may use it.
     is_shared: bool,
@@ -65,7 +90,7 @@ enum Existing {
 }
 
 impl HookFile {
-    pub fn locate(repo: &Repo) -> Result<Self> {
+    pub fn locate(repo: &Repo, kind: Kind) -> Result<Self> {
         // `--git-path` knows about `core.hooksPath` and linked worktrees.
         let folder = path_from_line(repo.git(["rev-parse", "--git-path", "hooks"])?);
         let common = path_from_line(repo.git(["rev-parse", "--git-common-dir"])?);
@@ -74,7 +99,8 @@ impl HookFile {
         let is_shared = !real(&folder).starts_with(real(&repo.root))
             && !real(&folder).starts_with(real(&repo.root.join(common)));
         Ok(Self {
-            path: folder.join("pre-commit"),
+            kind,
+            path: folder.join(kind.file()),
             is_shared,
         })
     }
@@ -84,7 +110,8 @@ impl HookFile {
     }
 
     fn original(&self) -> PathBuf {
-        self.path.with_file_name(ORIGINAL)
+        self.path
+            .with_file_name(format!("{}.odwarden-original", self.kind.file()))
     }
 
     /// The current hook, or `None` when there is none. Links are not followed.
@@ -123,7 +150,7 @@ impl HookFile {
             renames,
         };
         let Some(content) = self.read()? else {
-            let own = script(program, Existing::None);
+            let own = script(self.kind, program, Existing::None);
             return Ok(plan(Installed::New, own, 0o755, false));
         };
         if let Some((before, after)) = split(&content) {
@@ -134,7 +161,7 @@ impl HookFile {
             } else {
                 Existing::None
             };
-            let updated = [before, &block(program, existing), after].concat();
+            let updated = [before, &block(self.kind, program, existing), after].concat();
             let mode = self.mode()?;
             let kind = if updated == content && mode & 0o100 != 0 {
                 Installed::Unchanged
@@ -145,7 +172,7 @@ impl HookFile {
         }
         let (shebang, body) = content.split_at(first_line(&content).len());
         if is_executable(&self.path) && has_shell_shebang(&content) && !body.is_empty() {
-            let updated = [shebang, &block(program, Existing::Inline), body].concat();
+            let updated = [shebang, &block(self.kind, program, Existing::Inline), body].concat();
             return Ok(plan(Installed::WithExisting, updated, self.mode()?, false));
         }
         let original = self.original();
@@ -156,7 +183,7 @@ impl HookFile {
                 original.display()
             );
         }
-        let own = script(program, Existing::Renamed);
+        let own = script(self.kind, program, Existing::Renamed);
         Ok(plan(Installed::WithExisting, own, 0o755, true))
     }
 
@@ -239,18 +266,20 @@ fn is_only_ours(before: &[u8], after: &[u8]) -> bool {
     before == SHEBANG && after.is_empty()
 }
 
-fn script(program: &Path, existing: Existing) -> Vec<u8> {
-    [SHEBANG, &block(program, existing)].concat()
+fn script(kind: Kind, program: &Path, existing: Existing) -> Vec<u8> {
+    [SHEBANG, &block(kind, program, existing)].concat()
 }
 
-fn block(program: &Path, existing: Existing) -> Vec<u8> {
+fn block(kind: Kind, program: &Path, existing: Existing) -> Vec<u8> {
+    let run_original = format!(
+        "  odwarden_original=\"$(dirname \"$0\")/{}.odwarden-original\"
+  if [ -x \"$odwarden_original\" ]; then \"$odwarden_original\" \"$@\" || exit $?; fi\n",
+        kind.file()
+    );
     let run_existing: &[u8] = match existing {
         Existing::None => b"",
         Existing::Inline => b"  ODWARDEN_HOOK=existing \"$0\" \"$@\" || exit $?\n",
-        Existing::Renamed => {
-            b"  odwarden_original=\"$(dirname \"$0\")/pre-commit.odwarden-original\"
-  if [ -x \"$odwarden_original\" ]; then \"$odwarden_original\" \"$@\" || exit $?; fi\n"
-        }
+        Existing::Renamed => run_original.as_bytes(),
     };
     [
         BEGIN,
@@ -265,7 +294,9 @@ if [ \"${ODWARDEN_HOOK:-}\" != existing ]; then\n",
     echo \"Install it again, or delete the odwarden block in: $0\" >&2
     exit 1
   }
-  \"$odwarden_program\" check --staged
+  \"$odwarden_program\" ",
+        kind.command(),
+        b"
   exit $?
 fi
 unset ODWARDEN_HOOK\n",
@@ -342,7 +373,7 @@ mod tests {
     fn the_block_can_be_taken_out_again() {
         let hook = [
             b"#!/bin/bash\n".as_slice(),
-            &block(Path::new("/x"), Existing::Inline),
+            &block(Kind::Commit, Path::new("/x"), Existing::Inline),
             b"echo hi\n",
         ]
         .concat();

@@ -13,9 +13,11 @@ mod fix;
 mod guard;
 mod hook;
 mod init;
+mod message;
 mod rules;
 mod scan;
 mod stats;
+mod try_module;
 mod undo;
 mod uninstall;
 mod watch;
@@ -76,6 +78,11 @@ enum Command {
     /// Manage the Git hook that checks every commit
     #[command(subcommand)]
     Hook(hook::Action),
+    /// Install a module in a new temporary database, run its tests, and remove the database
+    Try(try_module::Args),
+    /// Check or suggest a commit message in the format of Odoo
+    #[command(subcommand)]
+    Message(message::Action),
     /// Teach AI agents in this repository to use OdWarden
     #[command(subcommand)]
     Agents(agents::Action),
@@ -102,6 +109,8 @@ pub fn run() -> Result<ExitCode> {
         Command::Fix(args) => fix::run(&args),
         Command::Undo(args) => undo::run(&args),
         Command::Explain(args) => explain::run(&args),
+        Command::Try(args) => try_module::run(&args),
+        Command::Message(action) => message::run(&action),
         Command::Agents(action) => agents::run(&action),
         Command::Guard => Ok(guard::run()),
         Command::Wrong(args) => wrong::run(&args),

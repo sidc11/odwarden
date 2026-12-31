@@ -4,7 +4,8 @@ OdWarden has no server, no account and no telemetry. It never contacts its devel
 
 ## What leaves your computer
 
-Only the AI review sends something, and only through Claude Code, with your own account:
+Only the AI review sends something: through Claude Code with your own account, or, only when you choose
+`claude-api` in your own settings, to the Claude API with your key:
 
 - the changed lines, and code around them from the same files: 12 lines for the first
   question and 150 for the second one;
@@ -25,8 +26,15 @@ Before anything is sent:
 
 The AI gets no tools: it cannot read other files, run commands or change anything.
 
+`odwarden check --deep` is the exception, and only runs when you type it. The AI can then read and search a
+temporary copy of the project, and what it reads is sent to the provider. The copy has only files with
+code that Git knows, without files with a known secret, and with the same masks. It cannot
+read anything else on your computer, run commands or change anything.
+
+The key for the API is only read from `ANTHROPIC_API_KEY`. It is not saved, shown or used for forks.
+
 These never use the network: the local checks, the dashboard, `init`, `watch` itself, `explain`,
-`undo` and `uninstall`. `odwarden doctor` starts Claude Code to ask for its version and login; it
+`undo`, `message` and `uninstall`. `try` talks to your PostgreSQL server, and runs the code of your module. `odwarden doctor` starts Claude Code to ask for its version and login; it
 sends no code. `odwarden fix` opens a normal session of Claude Code, which can read your project.
 
 ## Switch the AI off
@@ -49,6 +57,7 @@ sends no code. `odwarden fix` opens a normal session of Claude Code, which can r
 | `~/.cache/odwarden/` | Names of models, fields and XML ids. Only you can read it |
 | `~/.config/odwarden/odwarden.toml` | Your settings |
 | `.odwarden/report.md` in a repository | The problems of the last check. Git ignores it |
+| `.odwarden/try.log` in a repository | The log of Odoo from the last `odwarden try` |
 | `.git/odwarden/` in a repository | Restore points of `odwarden fix`, with your code |
 
 Prompts, answers and the code of scans are deleted after 90 days (`keep_prompts_days`).

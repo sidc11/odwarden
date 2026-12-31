@@ -11,9 +11,8 @@ use crate::finding::Severity;
 
 pub const FILE_NAME: &str = "odwarden.toml";
 pub const SUPPORTED_ODOO: &str = "20.0";
-
-/// Documented settings that this version accepts but does not use yet.
-const NOT_USED_YET: [&str; 1] = ["policy.stable_policy"];
+/// Spending limit for one check with the API, in US dollars.
+const DEFAULT_MAX_COST: f64 = 1.0;
 
 #[derive(Debug, Deserialize)]
 #[serde(default)]
@@ -28,6 +27,19 @@ pub struct Config {
     /// Only from the settings of the user, because all projects share the record.
     #[serde(skip)]
     pub storage: Storage,
+    /// Only from the settings of the user: a project must not choose a program.
+    #[serde(skip)]
+    pub server: Server,
+}
+
+/// `[try]` in the settings of the user: how `odwarden try` starts Odoo.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Server {
+    /// The Python with the libraries of Odoo.
+    pub python: Option<PathBuf>,
+    /// Settings of an Odoo server, to connect to PostgreSQL.
+    pub odoo_conf: Option<PathBuf>,
 }
 
 /// `[storage]` in the settings of the user.
@@ -57,6 +69,8 @@ pub struct AiConfig {
     pub on_ai_error: OnAiError,
     /// Tokens per day, for all projects together.
     pub daily_token_limit: Option<u64>,
+    /// The most that one check may cost, in US dollars at list price.
+    pub max_cost_usd: Option<f64>,
     /// What was really written, to combine it with the settings of the user.
     written: AiOptions,
 }
@@ -65,6 +79,8 @@ pub struct AiConfig {
 #[serde(rename_all = "kebab-case")]
 pub enum ProviderKind {
     ClaudeCode,
+    /// With an API key, for CI. Only the settings of the user can choose it.
+    ClaudeApi,
     /// No AI review: nothing leaves this computer.
     None,
 }
@@ -85,6 +101,22 @@ struct AiOptions {
     timeout_sec: Option<NonZeroU64>,
     on_ai_error: Option<OnAiError>,
     daily_token_limit: Option<u64>,
+    max_cost_usd: Option<Money>,
+}
+
+/// An amount in US dollars that is more than nothing.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Deserialize)]
+#[serde(try_from = "f64")]
+struct Money(f64);
+
+impl TryFrom<f64> for Money {
+    type Error = String;
+
+    fn try_from(amount: f64) -> Result<Self, String> {
+        (amount.is_finite() && amount > 0.0)
+            .then_some(Self(amount))
+            .ok_or_else(|| "this must be more than 0".to_owned())
+    }
 }
 
 /// A model name that is safe to give to another program.
@@ -108,8 +140,11 @@ impl TryFrom<String> for Model {
 
 impl From<AiOptions> for AiConfig {
     fn from(written: AiOptions) -> Self {
+        let provider = written.provider.unwrap_or(ProviderKind::ClaudeCode);
+        // Every call to the API costs money, so there is always a limit.
+        let default_cost = (provider == ProviderKind::ClaudeApi).then_some(DEFAULT_MAX_COST);
         Self {
-            provider: written.provider.unwrap_or(ProviderKind::ClaudeCode),
+            provider,
             model: written
                 .model
                 .as_ref()
@@ -117,6 +152,7 @@ impl From<AiOptions> for AiConfig {
             timeout_sec: written.timeout_sec.map_or(90, NonZeroU64::get),
             on_ai_error: written.on_ai_error.unwrap_or(OnAiError::Warn),
             daily_token_limit: written.daily_token_limit,
+            max_cost_usd: written.max_cost_usd.map(|cost| cost.0).or(default_cost),
             written,
         }
     }
@@ -141,22 +177,25 @@ impl AiConfig {
     }
 
     /// The project decides, except that a user can always switch the AI off
-    /// and lower the limit.
+    /// and lower the limits. Only the user can choose the API, because a cloned
+    /// repository must not spend their money.
     fn combine(&self, user: AiOptions) -> Self {
         let own = self.written.clone();
         let is_off = |options: &AiOptions| options.provider == Some(ProviderKind::None);
         let provider = if is_off(&own) || is_off(&user) {
             Some(ProviderKind::None)
         } else {
-            own.provider.or(user.provider)
+            Some(user.provider.unwrap_or(ProviderKind::ClaudeCode))
         };
         let limits = own.daily_token_limit.into_iter();
+        let costs = own.max_cost_usd.into_iter().chain(user.max_cost_usd);
         AiOptions {
             provider,
             model: own.model.or(user.model),
             timeout_sec: own.timeout_sec.or(user.timeout_sec),
             on_ai_error: own.on_ai_error.or(user.on_ai_error),
             daily_token_limit: limits.chain(user.daily_token_limit).min(),
+            max_cost_usd: costs.reduce(|a, b| if b < a { b } else { a }),
         }
         .into()
     }
@@ -171,6 +210,8 @@ struct UserConfig {
     odoo_path: Option<PathBuf>,
     ai: AiOptions,
     storage: Storage,
+    #[serde(rename = "try")]
+    server: Server,
 }
 
 impl UserConfig {
@@ -193,6 +234,8 @@ impl Storage {
 #[serde(default)]
 pub struct Policy {
     pub block_on: Vec<Severity>,
+    /// Also check the rules for changes to a released version.
+    pub stable_policy: bool,
 }
 
 impl Default for Config {
@@ -204,6 +247,7 @@ impl Default for Config {
             ai: AiConfig::default(),
             policy: Policy::default(),
             storage: Storage::default(),
+            server: Server::default(),
         }
     }
 }
@@ -212,6 +256,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             block_on: vec![Severity::Blocker],
+            stable_policy: false,
         }
     }
 }
@@ -219,13 +264,19 @@ impl Default for Policy {
 impl Config {
     /// Loads the settings, plus notices the user should see.
     pub fn load(root: &Path) -> Result<(Self, Vec<String>)> {
-        let (mut config, notices) = match read(&root.join(FILE_NAME))? {
+        let (mut config, mut notices) = match read(&root.join(FILE_NAME))? {
             Some(text) => {
                 Self::parse(&text).with_context(|| format!("{FILE_NAME} is not valid"))?
             }
             None => (Self::default(), Vec::new()),
         };
+        let wants_api = config.ai.provider == ProviderKind::ClaudeApi;
         config.add(UserConfig::load()?);
+        if wants_api && config.ai.provider == ProviderKind::ClaudeCode {
+            notices.push(format!(
+                "{FILE_NAME}: only the settings of the user can choose the provider `claude-api`"
+            ));
+        }
         Ok((config, notices))
     }
 
@@ -234,6 +285,7 @@ impl Config {
         self.odoo_path = self.odoo_path.take().or(user.odoo_path);
         self.ai = self.ai.combine(user.ai);
         self.storage = user.storage;
+        self.server = user.server;
     }
 
     /// The Odoo source code, as a full path.
@@ -259,10 +311,7 @@ impl Config {
     fn parse(text: &str) -> Result<(Self, Vec<String>)> {
         let mut notices = Vec::new();
         let config: Self = serde_ignored::deserialize(toml::Deserializer::parse(text)?, |key| {
-            let key = key.to_string();
-            if !NOT_USED_YET.contains(&key.as_str()) {
-                notices.push(format!("{FILE_NAME}: unknown setting `{key}` is ignored"));
-            }
+            notices.push(format!("{FILE_NAME}: unknown setting `{key}` is ignored"));
         })?;
         if config.odoo_version != SUPPORTED_ODOO {
             notices.push(format!(
@@ -298,7 +347,7 @@ pub fn user_file() -> Option<PathBuf> {
 }
 
 /// A path from the settings. `~` is the home folder, as in a terminal.
-fn absolute(root: &Path, path: &Path) -> PathBuf {
+pub fn absolute(root: &Path, path: &Path) -> PathBuf {
     let full = match (path.strip_prefix("~"), std::env::var_os("HOME")) {
         (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => root.join(path),
@@ -373,6 +422,35 @@ mod tests {
             "[ai]\nprovider = \"none\"",
         );
         assert_eq!(ai.provider, ProviderKind::None);
+    }
+
+    #[test]
+    fn only_the_user_can_choose_the_api() {
+        let combine = |project: &str, user: &str| {
+            let (mut config, _) = Config::parse(project).unwrap();
+            config.add(toml::from_str(user).unwrap());
+            config.ai
+        };
+        let api = "[ai]\nprovider = \"claude-api\"\n";
+        let project = combine(api, "");
+        assert_eq!(project.provider, ProviderKind::ClaudeCode);
+        assert_eq!(project.max_cost_usd, None);
+        let user = combine("[ai]\nprovider = \"claude-code\"\nmax_cost_usd = 50", api);
+        assert_eq!(user.provider, ProviderKind::ClaudeApi);
+        assert_eq!(user.max_cost_usd, Some(50.0));
+        assert_eq!(combine("", api).max_cost_usd, Some(DEFAULT_MAX_COST));
+        // The lower limit counts.
+        let both = combine(
+            "[ai]\nmax_cost_usd = 50",
+            &format!("{api}max_cost_usd = 0.5"),
+        );
+        assert_eq!(both.max_cost_usd, Some(0.5));
+        assert_eq!(
+            combine("[ai]\nprovider = \"none\"", api).provider,
+            ProviderKind::None
+        );
+        assert!(Config::parse("[ai]\nmax_cost_usd = 0").is_err());
+        assert!(Config::parse("[ai]\nmax_cost_usd = nan").is_err());
     }
 
     #[test]

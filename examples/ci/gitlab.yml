@@ -1,0 +1,26 @@
+# Add this job to .gitlab-ci.yml
+odwarden:
+  image: python:3.13
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0 # all commits, to find where the branch started
+  before_script:
+    - pip install --quiet odwarden
+    - git clone --quiet --depth 1 --branch 20.0 https://github.com/odoo/odoo.git /tmp/odoo
+    # For the AI review, change `none` to `claude-api` and save a key as the masked
+    # variable ANTHROPIC_API_KEY. `max_cost_usd` is the most that one run may cost.
+    - |
+      mkdir -p ~/.config/odwarden
+      cat > ~/.config/odwarden/odwarden.toml <<END
+      odoo_path = "/tmp/odoo"
+      [ai]
+      provider = "none"
+      max_cost_usd = 1.0
+      END
+  script:
+    - odwarden check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --format gitlab > odwarden.json
+  artifacts:
+    when: always
+    reports:
+      codequality: odwarden.json
