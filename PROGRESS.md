@@ -1,6 +1,7 @@
 # Progress
 
-**Next: nothing planned. Version 0.1.0 is on PyPI. Ideas are under "Later" in milestone 9; its owner steps are open.**
+**Next: nothing planned. Version 0.1.0 is on PyPI. Ideas are under "Later" in milestone 9. One owner step is
+open: try the API provider with a real key.**
 
 | # | Milestone | Status |
 | --- | --- | --- |
@@ -340,7 +341,10 @@
 ## Known problems
 - The API provider was never used with a real key (owner step). Its prices are in `src/ai/claude_api.rs` and need an
   update for new models. The spending limit is an estimate from them; one token for two bytes is assumed.
-- The examples for CI were run locally, not in GitHub or GitLab.
+- The CI example for GitHub runs in this repository (`.github/workflows/odwarden.yml`), without the AI review. The
+  one for GitLab was only run locally.
+- `main` is protected, also for the owner: a pull request is needed, and the checks `check` and `odwarden` must pass.
+  Pull request #4 had a deliberate blocker, and GitHub refused to merge it.
 - A pull request can change `odwarden.toml` or the workflow itself; people must approve that (README).
 - If `odwarden try` itself is killed with `kill -9`, its database `odwarden_test_...` stays.
 - `try` runs the code of the module with the rights of the user. It is not a sandbox.
